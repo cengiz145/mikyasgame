@@ -491,16 +491,16 @@
 
         <div id="smart-discography-list" class="games-grid"></div>
 
-        <div id="upcoming-adrenaline-card" class="app-card" style="margin-top: 1.2rem;">
+        <div id="upcoming-adrenaline-card" class="app-card" style="margin-top: 1.2rem; display: none;">
             <div class="app-card-top">
-                <div class="app-icon" aria-hidden="true">🎵</div>
+                <div class="app-icon" aria-hidden="true">🔥</div>
                 <div class="app-info">
-                    <h3 class="app-title" id="adr-title">Adrenaline (4 Aralık'ta Yayında)</h3>
-                    <p class="app-desc" id="adr-desc">Yeni enstrümantal elektronik parçam. Çıktığı an bildirim almak için ön kayıt yapabilirsiniz.</p>
+                    <h3 class="app-title" id="adr-title">Adrenaline (Şimdi Tüm Mağazalarda Yayında!)</h3>
+                    <p class="app-desc" id="adr-desc">Yeni enstrümantal elektronik kulüp eserim Spotify, Apple Music, Deezer ve YouTube Music'te yayında.</p>
                 </div>
             </div>
             <div class="app-action">
-                <a href="https://distrokid.com/hyperfollow/mitekremmikyas/adrenaline" target="_blank" rel="noopener noreferrer" data-track-stat="adrenaline_presave" class="btn-play btn-music-store" id="adr-btn" aria-label="Adrenaline şarkısı için Spotify ön kaydı yap">Ön Kayıt Yap</a>
+                <a href="https://open.spotify.com/track/3hXZ5YIWigdYqaJ6AbVNGh" target="_blank" rel="noopener noreferrer" data-track-stat="adrenaline_spotify" class="btn-play btn-music-store" id="adr-btn" aria-label="Adrenaline şarkısını Spotify'da dinle">Spotify'da Dinle</a>
             </div>
         </div>
 
@@ -517,7 +517,7 @@
                     </div>
                 </div>
                 <div class="app-action">
-                    <a href="https://www.youtube.com/@umitekremmikyas2518?sub_confirmation=1" target="_blank" rel="noopener noreferrer" data-track-stat="youtube_sub" class="btn-play btn-yt-sub" id="soc-yt-btn" aria-label="YouTube kanalıma abone ol">Abone Ol</a>
+                    <a href="https://www.youtube.com/@umitekremmikyas2518" target="_blank" rel="noopener noreferrer" data-track-stat="youtube_sub" class="btn-play btn-yt-sub" id="soc-yt-btn" aria-label="YouTube kanalıma git ve abone ol">Abone Ol</a>
                 </div>
             </div>
 
@@ -544,6 +544,19 @@
                 </div>
                 <div class="app-action">
                     <a href="https://music.apple.com/tr/artist/%C3%BCmit-ekrem-mikyas/1893993059" target="_blank" rel="noopener noreferrer" data-track-stat="apple_profile" class="btn-play btn-music-store" id="soc-ap-btn" aria-label="Apple Music sanatçı profilimde dinle">Dinle</a>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="app-card-top">
+                    <div class="app-icon" aria-hidden="true">💜</div>
+                    <div class="app-info">
+                        <h3 class="app-title">Deezer</h3>
+                        <p class="app-desc" id="soc-dz-desc">HiFi kayıpsız ses kalitesinde tüm resmi eserlerim.</p>
+                    </div>
+                </div>
+                <div class="app-action">
+                    <a href="https://www.deezer.com/artist/385830051" target="_blank" rel="noopener noreferrer" data-track-stat="deezer_profile" class="btn-play btn-music-store" id="soc-dz-btn" aria-label="Deezer sanatçı profilimde dinle">Dinle</a>
                 </div>
             </div>
 
@@ -663,29 +676,44 @@
         var isEnglishVisitor = ((navigator.language || 'tr').toLowerCase().indexOf('tr') !== 0);
         var isAppleDevice = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
         var RTDB_BASE = 'https://hgfz-5a1ca-default-rtdb.firebaseio.com/site_stats';
-        var CACHE_KEY = 'mikyas_discography_v2';
+        var CACHE_KEY = 'mikyas_discography_v4';
         var CACHE_TTL_MS = 6 * 60 * 60 * 1000; /* 6 saatlik yerel önbellek (0ms anında açılış) */
         var lastTriggerElement = null;
 
         var KNOWN_SONGS = {
+            'adrenaline': {
+                ytId: '6YIwXmgRui4',
+                playlistOrder: '6YIwXmgRui4,h6IzlHhS7I4,XCyKBkxWnOk,Q1S96xzlQ0U',
+                spotify: 'https://open.spotify.com/track/3hXZ5YIWigdYqaJ6AbVNGh',
+                deezer: 'https://www.deezer.com/tr/track/4430518471'
+            },
             'meyve dalında güzel': {
                 ytId: 'h6IzlHhS7I4',
-                playlistOrder: 'h6IzlHhS7I4,XCyKBkxWnOk,Q1S96xzlQ0U',
-                spotify: 'https://open.spotify.com/track/37YqbGkKrR2FLJQ1Yentjd'
+                playlistOrder: 'h6IzlHhS7I4,6YIwXmgRui4,XCyKBkxWnOk,Q1S96xzlQ0U',
+                spotify: 'https://open.spotify.com/track/37YqbGkKrR2FLJQ1Yentjd',
+                deezer: 'https://www.deezer.com/artist/385830051'
             },
             'yarim gitti gelmeyecek': {
                 ytId: 'XCyKBkxWnOk',
-                playlistOrder: 'XCyKBkxWnOk,h6IzlHhS7I4,Q1S96xzlQ0U',
-                spotify: 'https://open.spotify.com/artist/3sNMBBVuhw9gsNViAge3qN'
+                playlistOrder: 'XCyKBkxWnOk,6YIwXmgRui4,h6IzlHhS7I4,Q1S96xzlQ0U',
+                spotify: 'https://open.spotify.com/track/1DlsmC0boHvcl6IvWVSCv5',
+                deezer: 'https://www.deezer.com/artist/385830051'
             },
             'şühedai gaza': {
                 ytId: 'Q1S96xzlQ0U',
-                playlistOrder: 'Q1S96xzlQ0U,h6IzlHhS7I4,XCyKBkxWnOk',
-                spotify: 'https://open.spotify.com/artist/3sNMBBVuhw9gsNViAge3qN'
+                playlistOrder: 'Q1S96xzlQ0U,6YIwXmgRui4,h6IzlHhS7I4,XCyKBkxWnOk',
+                spotify: 'https://open.spotify.com/track/4AeAufK4b0rLMkK8BmRF40',
+                deezer: 'https://www.deezer.com/artist/385830051'
             }
         };
 
         var DEFAULT_TRACKS = [
+            {
+                trackName: 'Adrenaline',
+                releaseDate: '2026-12-04T06:00:00Z',
+                trackViewUrl: 'https://music.apple.com/tr/album/adrenaline/6837686867?i=6837686868',
+                artworkUrl100: ''
+            },
             {
                 trackName: 'Meyve Dalında Güzel',
                 releaseDate: '2026-11-20T08:00:00Z',
@@ -702,7 +730,7 @@
                 trackName: 'Yarim Gitti Gelmeyecek',
                 releaseDate: '2026-04-17T12:00:00Z',
                 trackViewUrl: 'https://music.apple.com/tr/album/yarim-gitti-gelmeyecek/1894072668?i=1894072669',
-                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f4/04/b8/f404b8bb-9b34-e027-3cc7-5deb2088502b/artwork.jpg/100x100bb.jpg'
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f404b8bb-9b34-e027-3cc7-5deb2088502b/artwork.jpg/100x100bb.jpg'
             }
         ];
 
@@ -1043,9 +1071,9 @@
                 'proj-vl-apk': 'Download APK',
                 'dinle': 'MY MUSIC',
                 'clean-player-close': 'Close',
-                'adr-title': 'Adrenaline (Releasing December 4)',
-                'adr-desc': 'Upcoming 134 BPM oriental electronic & club instrumental. Pre-save now on Spotify.',
-                'adr-btn': 'Pre-Save',
+                'adr-title': 'Adrenaline (Out Now!)',
+                'adr-desc': 'New oriental electronic & club instrumental streaming now on Spotify, Apple Music, Deezer, and YouTube Music.',
+                'adr-btn': 'Listen on Spotify',
                 'cat-social': 'SOCIAL MEDIA & MUSIC PROFILES',
                 'soc-yt-desc': 'Official artist channel, original compositions, and live piano performances.',
                 'soc-yt-btn': 'Subscribe',
@@ -1053,6 +1081,8 @@
                 'soc-sp-btn': 'Listen',
                 'soc-ap-desc': 'Stream all my releases in 24-bit Lossless quality on Apple Music.',
                 'soc-ap-btn': 'Listen',
+                'soc-dz-desc': 'Stream all my official releases in HiFi Lossless quality on Deezer.',
+                'soc-dz-btn': 'Listen',
                 'soc-ig-desc': 'Live piano Reels, stage moments, and updates.',
                 'soc-ig-btn': 'Follow',
                 'soc-tt-desc': 'Short piano performances and official music clips.',
