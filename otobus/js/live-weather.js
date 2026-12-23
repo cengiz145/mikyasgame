@@ -43,6 +43,7 @@
         "Giresun": { lat: 40.91, lon: 38.39 },
         "Gümüşhane": { lat: 40.46, lon: 39.48 },
         "Hakkari": { lat: 37.57, lon: 43.74 },
+        "Hakkâri": { lat: 37.57, lon: 43.74 },
         "Hatay": { lat: 36.20, lon: 36.16 },
         "Isparta": { lat: 37.76, lon: 30.55 },
         "Mersin": { lat: 36.81, lon: 34.64 },
@@ -416,21 +417,27 @@
                             </div>
                             <small style="color: #94a3b8;">${d.advisory}</small>
                         </div>
-                        <button class="modern-btn" onclick="LiveWeather.announceWeatherReport('assertive');" style="padding: 6px 12px; font-size: 0.85rem; background: rgba(56,189,248,0.25); border: 1px solid #38bdf8; color: #7dd3fc; border-radius: 6px; cursor: pointer;">
+                        <button type="button" class="modern-btn nav-item" aria-label="Canlı meteoroloji raporunu sesli dinle" onclick="LiveWeather.announceWeatherReport('assertive');" style="padding: 6px 12px; font-size: 0.85rem; background: rgba(56,189,248,0.25); border: 1px solid #38bdf8; color: #7dd3fc; border-radius: 6px; cursor: pointer;">
                             🔊 Dinle
                         </button>
                     </div>
                 `;
+                const garageScr = document.getElementById("garage-screen");
+                const anyOpenModal = document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)');
+                if (garageScr && !garageScr.classList.contains("hidden") && !anyOpenModal && typeof KeyboardNav !== "undefined" && typeof KeyboardNav.initForScreen === "function") {
+                    KeyboardNav.initForScreen();
+                }
             }
         },
 
         // NVDA ve Ekran Okuyucu Sesli Meteoroloji Raporu
-        announceWeatherReport: function(politeness = "assertive") {
-            if (!this.current) {
-                const city = (typeof Game !== 'undefined' ? Game.currentCity : "Tekirdağ") || "Tekirdağ";
-                this.fetchWeather(city).then(() => this.announceWeatherReport(politeness));
+        announceWeatherReport: function(politeness = "assertive", _retried = false) {
+            const targetCity = (typeof Game !== 'undefined' && Game.currentCity) ? Game.currentCity : "Tekirdağ";
+            if ((!this.current || this.current.city !== targetCity) && !_retried) {
+                this.fetchWeather(targetCity).then(() => this.announceWeatherReport(politeness, true));
                 return;
             }
+            if (!this.current) return;
 
             const d = this.current;
             const ruzgarText = d.windSpeed ? `Rüzgar saatte ${d.windSpeed} kilometre.` : '';

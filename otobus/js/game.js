@@ -551,6 +551,7 @@ const Game = {
         if (this.runningPassengerTimer) { clearTimeout(this.runningPassengerTimer); this.runningPassengerTimer = null; }
         if (this.finalStopDepartTimer) { clearTimeout(this.finalStopDepartTimer); this.finalStopDepartTimer = null; }
         if (this.departCountdownTimer) { clearTimeout(this.departCountdownTimer); this.departCountdownTimer = null; }
+        if (this.towDepartTimer) { clearTimeout(this.towDepartTimer); this.towDepartTimer = null; }
         this.activePassengerEvent = null;
         this.activeRunningPassenger = false;
         this.lostAndFoundCheckingInProgress = false;
@@ -1498,7 +1499,10 @@ const Game = {
         if (hwyObj && hwyObj.data) {
             try {
                 hwyObj.data = {
-                    hgsBalance: 250,
+                    hgsBalance: 650,
+                    totalTollsPaid: 0,
+                    visitedFacilitiesCount: 0,
+                    totalBreakTipsEarned: 0,
                     visitedFacilities: {},
                     stats: { totalSpent: 0, totalFuelLiters: 0, totalMeals: 0, totalRestMinutes: 0 }
                 };
@@ -1551,7 +1555,7 @@ const Game = {
 
     saveData: function (immediate = false) {
         // 1. Yerel Kayıt (Anında ve Kesintisiz Çift Katman)
-        try {
+        const writeLocalProgress = () => {
             localStorage.setItem('sim_season_fresh_v2', 'true');
             localStorage.setItem('licenseLevel', this.licenseLevel);
             localStorage.setItem('playerXP', this.playerXP || 0);
@@ -1564,8 +1568,20 @@ const Game = {
             if (this.activeNeighborhood) {
                 localStorage.setItem('activeNeighborhood', this.activeNeighborhood);
             }
+        };
+        try {
+            writeLocalProgress();
         } catch (storageErr) {
-            console.warn("Yerel depolama kayıt uyarısı:", storageErr);
+            if (typeof window !== 'undefined' && typeof window.purgeTransientLocalStorage === 'function') {
+                window.purgeTransientLocalStorage();
+                try {
+                    writeLocalProgress();
+                } catch (storageErr2) {
+                    console.warn("Yerel depolama kayıt uyarısı:", storageErr2);
+                }
+            } else {
+                console.warn("Yerel depolama kayıt uyarısı:", storageErr);
+            }
         }
 
         // 2. Firebase Bulut Kaydı (Maximum Koruma Kalkanı)
@@ -1662,6 +1678,9 @@ const Game = {
                 if (hwyObj && hwyObj.data) {
                     payload.highwayData = {
                         hgsBalance: Math.max(0, Math.min(100000, hwyObj.data.hgsBalance || 0)),
+                        totalTollsPaid: Math.max(0, hwyObj.data.totalTollsPaid || 0),
+                        visitedFacilitiesCount: Math.max(0, hwyObj.data.visitedFacilitiesCount || 0),
+                        totalBreakTipsEarned: Math.max(0, hwyObj.data.totalBreakTipsEarned || 0),
                         visitedFacilities: hwyObj.data.visitedFacilities || {},
                         stats: hwyObj.data.stats || {}
                     };
@@ -2866,6 +2885,7 @@ const Game = {
         this.potholeWarned = false;
         this.trafficLightDistance = null;
         this.trafficLightWarned = false;
+        this.rareCrashActive = false;
         this.rareCrashEventActive = false;
         this.isInsideTunnel = false;
         this.isInsideBridge = false;
@@ -3304,9 +3324,32 @@ const Game = {
     // KARAYOLU GERÇEKÇİ UNSURLAR DÖNGÜSÜ (TÜNELLER, KÖPRÜLER, ÇUKURLAR, IŞIKLAR, NADİR KAZA)
     // =========================================================================
     updateRoadEnvironment(deltaTime, currentTime) {
-        if (!this.isDriving || this.speed <= 0) return;
-        const traveled = (this.speed / 3.6) * deltaTime * 2.8; // Gerçek sürat ölçeğiyle senkron mesafe akışı
+        if (!this.isDriving) return;
+        const traveled = (this.speed > 0) ? ((this.speed / 3.6) * deltaTime * 2.8) : 0; // Gerçek sürat ölçeğiyle senkron mesafe akışı
         const totalDist = this.totalDistanceCovered || 0;
+
+        // KIRMIZI IŞIK SAYAÇ DÜZELTMESİ: Oyuncu kırmızı ışıkta kurala uyup durduğunda (speed === 0) da sayaç akmalı ve yeşile dönmeli!
+        if (this.speed <= 0) {
+            if (this.trafficLightDistance !== null) {
+                this.trafficLightTimer -= deltaTime;
+                if (this.trafficLightDistance > 0 && this.trafficLightDistance <= 75 && this.trafficLightState === 'red') {
+                    if (!this.lastTrafficLightBeep || currentTime - this.lastTrafficLightBeep > 1400) {
+                        this.lastTrafficLightBeep = currentTime;
+                        if (typeof audio !== 'undefined' && audio.playTrafficLightTone) {
+                            audio.playTrafficLightTone('red');
+                        }
+                    }
+                }
+                if (this.trafficLightTimer <= 0 && this.trafficLightState === 'red') {
+                    this.trafficLightState = 'green';
+                    if (typeof audio !== 'undefined') {
+                        if (audio.playTrafficLightTone) audio.playTrafficLightTone('green');
+                        if (audio.speakNavigation) audio.speakNavigation("Yeşil yandı.");
+                    }
+                }
+            }
+            return;
+        }
 
         // 1. TÜRKİYE KARAYOLLARI RESMÎ TÜNEL GEÇİŞLERİ (SADECE GERÇEK KORİDORDA VARSA)
         if (this.tunnelDistance !== null && !this.isInsideTunnel) {
@@ -4590,7 +4633,7 @@ const Game = {
                         if (typeof audio !== 'undefined' && typeof audio.stopEngine === 'function') {
                             audio.stopEngine();
                         }
-                        const stallMsg = "Yakıtınız tamamen tükendi! Motor durdu. İlerlemek için Tesis (J) menüsünden veya çekici yardımıyla yakıt alınız.";
+                        const stallMsg = "Yakıtınız tamamen tükendi! Motor durdu. İlerlemek için Tesis (Shift+J) menüsünden veya W tuşuyla acil durum yedek bidonundan yakıt alınız.";
                         const humanFuelRage = (typeof window.HumanNpcVoices !== 'undefined' && typeof window.HumanNpcVoices.onOutOfFuelStall === 'function')
                             ? window.HumanNpcVoices.onOutOfFuelStall(this.passengersOnBoard)
                             : false;
@@ -4999,8 +5042,9 @@ const Game = {
         const spawnIntervalDistance = Math.round(450 / trafficDensity);
         const distanceSinceLastSpawn = (this.totalDistanceCovered || 0) - (this.lastNPCSpawnDistance || 0);
 
-        // Şart: Hızımız en az 15 km/h, yolda aktif araç yok ve gereken yol kat edilmiş
-        if (this.speed >= 15 && this.activeNPCs.length === 0 && distanceSinceLastSpawn >= spawnIntervalDistance) {
+        // Şart: Hızımız en az 15 km/h, çekicide değiliz, durağa en az 95m var, yolda aktif araç yok ve gereken yol kat edilmiş
+        const safeDistFromStopForSpawn = (typeof this.currentDistanceToNext !== 'number' || this.currentDistanceToNext > 95);
+        if (!this.isBeingTowed && safeDistFromStopForSpawn && this.speed >= 15 && this.activeNPCs.length === 0 && distanceSinceLastSpawn >= spawnIntervalDistance) {
             this.lastNPCSpawnDistance = this.totalDistanceCovered;
             this.npcVehicleIndex = (this.npcVehicleIndex || 0) + 1;
 
@@ -5069,6 +5113,7 @@ const Game = {
 
         for (let i = this.activeNPCs.length - 1; i >= 0; i--) {
             let npc = this.activeNPCs[i];
+            npc.lifeTime = (npc.lifeTime || 0) + deltaTime;
 
             if (npc.hasCollided) {
                 // ÇARPIŞMA MOMENTUM VE SAVRULMA FİZİĞİ (Newton 3. Yasa)
@@ -5084,6 +5129,10 @@ const Game = {
                 npc.y -= this.speed * deltaTime * 1.5;
             } else {
                 // --- GERÇEK FİZİK KURALLARINA UYGUN ARAÇ YÜRÜTME MOTORU ---
+                if (npc.type === 'overtaking' && !npc.merged) {
+                    // Otobüs sonradan hızlansa bile arkadan sollayan araç geride asılı kalmaz
+                    npc.baseSpeed = Math.max(npc.baseSpeed, this.speed + 24);
+                }
                 let desiredSpeed = npc.baseSpeed;
 
                 // 1. Hava Durumu ve Zemin Sürtünme Katsayısı Etkisi
@@ -5096,7 +5145,7 @@ const Game = {
                 }
 
                 // 2. Kasis Yaklaşımı: Kasis varsa NPC kasis için fren lambalarını yakıp yavaşlar
-                if (this.kasisDistance !== null && this.kasisDistance > 0 && this.kasisDistance < 90) {
+                if (this.kasisDistance !== null && this.kasisDistance > 0 && this.kasisDistance < 90 && !npc.yielded) {
                     desiredSpeed = Math.min(desiredSpeed, 26); // Kasis hızı 26 km/s
                     npc.isBraking = true;
                 } else {
@@ -5108,17 +5157,39 @@ const Game = {
                     desiredSpeed *= 0.85; // Virajda savrulmamak için hız kesilir
                 }
 
-                // 4. Sollayan Araç Güvenli Şerit Değiştirme Mantığı
+                // 4. Sollayan Araç Çarpışma Önleme & Güvenli Şerit Değiştirme Mantığı
+                if (npc.type === 'overtaking' && !npc.merged && npc.y > -155 && npc.y < -10 && Math.abs(npc.x - this.lanePosition) < 22) {
+                    // Oyuncu sol şeridi kapatıyorsa arkadan körü körüne çarpmak yerine boş şeride geçer veya takip hızına düşer!
+                    const openSideX = (this.lanePosition < 48) ? 68 : 24;
+                    npc.targetX = openSideX;
+                    npc.evasive = true;
+                    if (Math.abs(openSideX - npc.x) > 10 && npc.y > -55) {
+                        desiredSpeed = Math.max(0, this.speed - 2);
+                    }
+                    if (!npc.horned && typeof audio !== 'undefined' && audio.playNPCHorn) {
+                        npc.horned = true;
+                        audio.playNPCHorn((npc.x - this.lanePosition) / 30);
+                    }
+                }
                 if (npc.type === 'overtaking' && npc.y > 60 && !npc.merged) {
                     npc.targetX = 64; // Otobüsün 60 metre önüne geçince güvenle sağ şeride oturur
                     npc.merged = true;
                 }
 
+                // Aynı hızda takılı kalıp sonraki trafiği kilitlemeyi önleme (24 sn üstü yaşam süresi)
+                if (npc.lifeTime > 24 && (npc.type === 'ahead' || npc.type === 'overtaking')) {
+                    desiredSpeed = Math.max(desiredSpeed, this.speed + 26);
+                    if (Math.abs(npc.x - this.lanePosition) < 22) {
+                        npc.targetX = (this.lanePosition > 58) ? 22 : 82;
+                        npc.evasive = true;
+                    }
+                }
+
                 // 5. Motor İvmelenmesi ve Disk Fren Dinamiği (Newton Fiziği)
                 npc.targetSpeed = desiredSpeed;
+                const accelRate = (npc.yielded || npc.evasive) ? 6.5 : 3.5;
                 if (npc.speed < npc.targetSpeed) {
-                    // İvmelenme: 3.5 m/s^2 motor gücü
-                    npc.speed += 3.5 * (3.6 * deltaTime);
+                    npc.speed += accelRate * (3.6 * deltaTime);
                     if (npc.speed > npc.targetSpeed) npc.speed = npc.targetSpeed;
                 } else if (npc.speed > npc.targetSpeed) {
                     // Frenleme: 5.5 m/s^2 hidrolik disk fren gücü
@@ -5126,12 +5197,24 @@ const Game = {
                     if (npc.speed < npc.targetSpeed) npc.speed = npc.targetSpeed;
                 }
 
-                // 6. Şerit Değiştirme Yanal Fiziği (Direksiyon İvmesi ve Süspansiyon)
-                if (npc.targetX !== undefined && Math.abs(npc.targetX - npc.x) > 0.5) {
-                    let lateralForce = (npc.targetX - npc.x) * 4.0;
-                    npc.lateralVelocity = (npc.lateralVelocity || 0) + lateralForce * deltaTime;
-                    npc.lateralVelocity *= Math.pow(0.85, deltaTime * 60); // Direksiyon toparlama sönümü
-                    npc.x += npc.lateralVelocity * deltaTime;
+                // 6. Şerit Değiştirme Yanal Fiziği (Acil kaçışta çevik ve sönümlü direksiyon manevrası!)
+                if (npc.targetX !== undefined) {
+                    const diffX = npc.targetX - npc.x;
+                    if (Math.abs(diffX) > 0.25) {
+                        if (npc.evasive) {
+                            const maxStep = 46 * deltaTime;
+                            const step = Math.sign(diffX) * Math.min(Math.abs(diffX), Math.max(Math.abs(diffX) * 4.2 * deltaTime, Math.min(Math.abs(diffX), maxStep * 0.78)));
+                            npc.x += step;
+                        } else {
+                            let lateralForce = diffX * 6.5;
+                            npc.lateralVelocity = (npc.lateralVelocity || 0) + lateralForce * deltaTime;
+                            npc.lateralVelocity *= Math.pow(0.84, deltaTime * 60); // Direksiyon toparlama sönümü
+                            npc.x += npc.lateralVelocity * deltaTime;
+                        }
+                    } else {
+                        npc.x = npc.targetX;
+                        npc.lateralVelocity = 0;
+                    }
                 }
 
                 // 7. Bağıl Yol Hareketi (Diferansiyel Koordinat Sistemi)
@@ -5145,7 +5228,7 @@ const Game = {
             }
 
             // --- TEHLİKE VE ERKEN YOL NAVİGASYONU UYARILARI ---
-            if (!npc.hasCollided) {
+            if (!npc.hasCollided && !this.isBeingTowed) {
                 if (npc.type === 'hazard' && npc.y < 350 && npc.y > 100 && !npc.warned) {
                     npc.warned = true;
                     if (audio.playNPCHorn) audio.playNPCHorn((npc.x - this.lanePosition) / 30);
@@ -5162,8 +5245,10 @@ const Game = {
 
                 // AKILLI NEZAKET VE OYUNU TIKAMAMA KORUMASI (Anti-Gridlock Courtesy Yield)
                 if (npc.type === 'ahead' && npc.y < 45 && npc.y > 10 && Math.abs(npc.x - this.lanePosition) < 20) {
-                    npc.targetX = 82; // Sağa çekilir
-                    npc.targetSpeed = Math.max(npc.targetSpeed, this.speed + 15); // Gaz verip uzaklaşır
+                    npc.targetX = (this.lanePosition > 60) ? 24 : 82; // Oyuncunun boş bıraktığı şeride çekilir
+                    npc.evasive = true;
+                    npc.baseSpeed = Math.max(npc.baseSpeed, this.speed + 22); // Kalıcı olarak gaz verip uzaklaşır!
+                    npc.targetSpeed = npc.baseSpeed;
                     if (!npc.yielded) {
                         npc.yielded = true;
                         if (typeof audio.speakNavigation === 'function') {
@@ -5203,7 +5288,7 @@ const Game = {
                 : 1.0;
             const effectiveNpcVol = Math.max(0, Math.min(1, vol * masterNpcVol));
 
-            if (npc.audioObj && npc.audioObj.howlObj && !npc.hasCollided) {
+            if (npc.audioObj && npc.audioObj.howlObj && !npc.hasCollided && (!npc.audioObj.isStopped || !npc.audioObj.isStopped())) {
                 npc.audioObj.howlObj.stereo(currentPan, npc.audioObj.soundId);
                 npc.audioObj.howlObj.volume(effectiveNpcVol, npc.audioObj.soundId);
                 npc.audioObj.howlObj.rate(dopplerRate, npc.audioObj.soundId);
@@ -5258,8 +5343,9 @@ const Game = {
                     const relCrashX = npc.x - this.lanePosition;
                     const useHumanCrash = (typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.canSpeakInCabin());
                     let crashSummaryText = "";
+                    const extraDamageNotes = [];
                     let crashSide = "front";
-                    if (isRearEndImpact && Math.abs(relCrashX) <= 12) {
+                    if (isRearEndImpact) {
                         crashSide = "rear";
                         this.lastRearHitTime = performance.now();
                         const exhDmg = Math.max(6, Math.round(damageAmount / 1.4));
@@ -5268,7 +5354,6 @@ const Game = {
                             this.busDamage.suspension = Math.min(100, (this.busDamage.suspension || 0) + Math.round(damageAmount / 2.0));
                         }
                         crashSummaryText = `Arkadan çarptılar! Egzoz ve arka tampon yüzde ${exhDmg} hasar aldı.`;
-                        if (!useHumanCrash) audio.speak(crashSummaryText);
                     } else if (relCrashX < -8) {
                         crashSide = "left";
                         // Hassas dış donanım (Sol Cam - 1.0x)
@@ -5282,7 +5367,6 @@ const Game = {
                         } else {
                             crashSummaryText = "Sol taraftan hafif sürttük! Cam kırılmadı.";
                         }
-                        if (!useHumanCrash) audio.speak(crashSummaryText);
                         // Orta-ağır yan darbede sol süspansiyon körüğü etkilenir (1.75x)
                         if (this.calculateCrashOutcome(damageAmount, 2) >= 1) {
                             this.busDamage.suspension = Math.min(100, (this.busDamage.suspension || 0) + Math.round(damageAmount / 1.75));
@@ -5300,7 +5384,6 @@ const Game = {
                         } else {
                             crashSummaryText = "Sağ taraftan hafif sürttük! Cam kırılmadı.";
                         }
-                        if (!useHumanCrash) audio.speak(crashSummaryText);
                         if (this.calculateCrashOutcome(damageAmount, 2) >= 1) {
                             this.busDamage.suspension = Math.min(100, (this.busDamage.suspension || 0) + Math.round(damageAmount / 1.75));
                         }
@@ -5309,8 +5392,7 @@ const Game = {
                         // ÖNDEN ÇARPIŞMA: Darbe sırasıyla Far/Silecek -> Ön Çelik Tampon & Şanzıman -> Motor & Şasi üzerinden sönümlenir
                         const frontBumpDmg = Math.max(4, Math.round(damageAmount / 1.8));
                         this.busDamage.front = Math.min(100, (this.busDamage.front || 0) + frontBumpDmg);
-                        crashSummaryText = `Önden çarpıştık! Ön çelik tampon ve kaporta ${frontBumpDmg} puan hasar aldı!`;
-                        if (!useHumanCrash) audio.speak(crashSummaryText);
+                        crashSummaryText = `Önden çarpıştık! Ön çelik tampon ve kaporta ${frontBumpDmg} puan hasar aldı.`;
 
                         // Ön Farlar (1.0x)
                         let hlOutcome = this.calculateCrashOutcome(damageAmount, 1);
@@ -5320,10 +5402,10 @@ const Game = {
                                 this.isHeadlightsOn = false;
                                 if (typeof audio.playHeadlightBust === 'function') audio.playHeadlightBust();
                             }
-                            setTimeout(() => audio.speak("Ön farlar tamamen kırıldı! Gece görüşü tehlikede!"), 1500);
+                            extraDamageNotes.push("Ön farlar tamamen kırıldı.");
                         } else if (hlOutcome === 1) {
                             this.busDamage.headlights = Math.max(this.busDamage.headlights, 50);
-                            setTimeout(() => audio.speak("Ön farlar yüzde elli hasar aldı, bağlantıları gevşedi."), 1500);
+                            extraDamageNotes.push("Ön farlar yüzde elli hasar aldı.");
                         }
 
                         // Silecek Motoru (1.0x)
@@ -5333,10 +5415,10 @@ const Game = {
                             if (typeof audio.isWiperOn !== 'undefined' && audio.isWiperOn) {
                                 if (typeof audio.toggleWipers === 'function') audio.toggleWipers();
                             }
-                            setTimeout(() => audio.speak("Silecek motoru tamamen kırıldı! Yağmurda cam temizlenemeyecek!"), 3000);
+                            extraDamageNotes.push("Silecek motoru tamamen kırıldı.");
                         } else if (wpOutcome === 1) {
                             this.busDamage.wipers = Math.max(this.busDamage.wipers, 50);
-                            setTimeout(() => audio.speak("Silecek mekanizması yüzde elli hasar aldı."), 3000);
+                            extraDamageNotes.push("Silecek mekanizması yüzde elli hasar aldı.");
                         }
 
                         // Fren Körükleri ve Süspansiyon (1.75x)
@@ -5357,14 +5439,21 @@ const Game = {
                             const g4Dmg = Math.round(damageAmount / 4.0);
                             this.busDamage.engine = Math.min(100, (this.busDamage.engine || 0) + g4Dmg);
                             this.busDamage.chassis = Math.min(100, (this.busDamage.chassis || 0) + Math.round(g4Dmg * 0.8));
-                            setTimeout(() => audio.speak(`Ağır darbe! Motor bloğu ve ana çelik şasi yüzde ${g4Dmg} sarsıntı hasarı aldı.`), 4200);
+                            extraDamageNotes.push(`Motor bloğu ve ana çelik şasi yüzde ${g4Dmg} sarsıntı hasarı aldı.`);
                         }
                     }
 
                     if (oldHealth >= 50 && this.busDamage.health < 50 && this.busDamage.health >= 25) {
-                        setTimeout(() => audio.speak("Kritik Uyarı! Aracın sağlığı yüzde ellinin altına düştü."), 2500);
+                        extraDamageNotes.push("Kritik uyarı: Aracın sağlığı yüzde ellinin altına düştü.");
                     } else if (oldHealth >= 25 && this.busDamage.health < 25 && this.busDamage.health >= 20) {
-                        setTimeout(() => audio.speak("Kritik Uyarı! Aracın sağlığı yüzde yirmi beşin altına düştü. Hasar kritik seviyede!"), 2500);
+                        extraDamageNotes.push("Kritik uyarı: Aracın sağlığı yüzde yirmi beşin altına düştü!");
+                    }
+
+                    if (extraDamageNotes.length > 0) {
+                        crashSummaryText = `${crashSummaryText} ${extraDamageNotes.join(" ")}`.trim();
+                    }
+                    if (!useHumanCrash && crashSummaryText && typeof audio !== 'undefined' && audio.speak) {
+                        audio.speak(crashSummaryText);
                     }
 
                     audio.updateAcoustics(this.busDamage.leftWindow, this.busDamage.rightWindow);
@@ -5372,7 +5461,7 @@ const Game = {
                     audio.playCrash();
                     if (useHumanCrash) {
                         if (crashSide === "rear" && typeof window.HumanNpcVoices.onRearEndHit === 'function') {
-                            window.HumanNpcVoices.onRearEndHit();
+                            window.HumanNpcVoices.onRearEndHit(crashSummaryText);
                         } else {
                             window.HumanNpcVoices.onCollision(crashSide, damageAmount, this.passengersOnBoard, crashSummaryText);
                         }
@@ -5381,7 +5470,7 @@ const Game = {
                     if (this.busDamage.health < 20) {
                         this.triggerTowTruck();
                     } else {
-                        this.showWarning(crashSide === "rear" ? "ARKADAN ÇARPTILAR! Egzoz hasar aldı." : "KAZA YAPTINIZ! Araç hasar aldı.");
+                        this.showWarning(crashSide === "rear" ? "ARKADAN ÇARPTILAR! Egzoz hasar aldı." : "KAZA YAPTINIZ! Araç hasar aldı.", useHumanCrash);
                     }
                 }
             }
@@ -5446,7 +5535,7 @@ const Game = {
         document.getElementById('nav-feedback').innerText = "ARAÇ PERT OLDU! ÇEKİCİ BEKLENİYOR...";
         document.getElementById('nav-feedback').style.color = '#ef4444';
 
-        this.showWarning("ARAÇ PERT OLDU! ÇEKİCİ ÇAĞRILIYOR.");
+        this.showWarning("ARAÇ PERT OLDU! ÇEKİCİ ÇAĞRILIYOR.", true);
         if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playTowArrive())) {
             audio.speak("Aracınız çok ağır hasar aldı ve yola devam edemezsiniz. Çekici çağrılıyor, lütfen bekleyin. Sizi sanayiye götürüyoruz.");
         }
@@ -5481,9 +5570,12 @@ const Game = {
             }
         }
 
-        // 5 Saniye sonra çekici ile yola çık
-        // 5 Saniye sonra çekici ile yola çık
-        setTimeout(() => {
+        // 8 Saniye sonra çekici ile yola çık (Menüye çıkılırsa iptal edilebilmesi için referanslı!)
+        if (this.towDepartTimer) clearTimeout(this.towDepartTimer);
+        this.towDepartTimer = setTimeout(() => {
+            this.towDepartTimer = null;
+            const drvScreen = document.getElementById('driving-screen');
+            if (!drvScreen || drvScreen.classList.contains('hidden')) return;
             const sanayiName = this.getActiveSanayiName();
             this.activeRouteData = {
                 hatNo: "ÇEKİCİ",
@@ -5602,7 +5694,7 @@ const Game = {
                 }
             }
             const maxStopQueue = isCoachOrIntercityStop
-                ? Math.max(1, stopSeatCap - (this.passengersOnBoard - alighting))
+                ? Math.max(0, stopSeatCap - (this.passengersOnBoard - alighting))
                 : Math.min(24, stopTotalCap);
             rawWaiting = Math.max(0, Math.min(maxStopQueue, Math.round(rawWaiting * demandMult)));
             if (stopData) stopData.bekleyenYolcu = rawWaiting;
@@ -5627,13 +5719,11 @@ const Game = {
             const passedStopName = (stopData && stopData.name) ? stopData.name : 'Mevcut Durak';
             audio.speakSequence([passedStopName + " durağını geçiyorsunuz.", "Yolcu olmadığı için duraklanmadı.", "Yeni rota hesaplanıyor."]);
 
-            // Eğer varsa geçmiş UI uyarılarını temizle
+            // Eğer varsa geçmiş UI uyarılarını temizle (yoldaki aktif NPC trafiği aniden silinmez, doğal akışında devam eder!)
             if (document.getElementById('obstacles-container')) {
                 document.getElementById('obstacles-container').innerHTML = '';
             }
             this.obstacles = [];
-            (this.activeNPCs || []).forEach(n => { if (n.audioObj) n.audioObj.stop(); if (n.el) n.el.remove(); });
-            this.activeNPCs = [];
 
             // Direkt bir sonraki durağın rotasını hesapla (hızı sıfırlamadan)
             this.planNextStop();
@@ -5739,7 +5829,7 @@ const Game = {
             }
         }
 
-        document.getElementById('stop-title').innerText = stopData.name;
+        document.getElementById('stop-title').innerText = (stopData && stopData.name) ? stopData.name : "Durak";
 
 
         document.getElementById('stop-waiting-count').innerText = waiting;
@@ -6776,6 +6866,24 @@ const Game = {
     },
 
     handleKeyDown: function (e) {
+        // Metin kutusu / form alanı odaklıysa veya herhangi bir modal pencere açıksa sürüş kısayolları yazı yazmayı ve menüyü asla bölmez!
+        const activeEl = document.activeElement;
+        const activeTag = (activeEl && activeEl.tagName) ? activeEl.tagName.toLowerCase() : '';
+        const targetTag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        const isTypingInField = ['input', 'textarea', 'select'].includes(activeTag)
+            || ['input', 'textarea', 'select'].includes(targetTag)
+            || Boolean(activeEl && activeEl.isContentEditable);
+        const hasVisibleModal = (typeof audio !== 'undefined' && typeof audio.isAnyModalOverlayOpen === 'function')
+            ? audio.isAnyModalOverlayOpen()
+            : Boolean(document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)'));
+        if (isTypingInField || hasVisibleModal) {
+            if (this.keys) {
+                this.keys.w = false; this.keys.s = false; this.keys.a = false; this.keys.d = false;
+                this.keys.arrowup = false; this.keys.arrowdown = false; this.keys.arrowleft = false; this.keys.arrowright = false;
+            }
+            return;
+        }
+
         const isKeyN = (e.key === 'n' || e.key === 'N' || e.code === 'KeyN');
 
         // SEFER SONU VE GENEL HAT NAVİGASYONU (Ctrl + N ve Shift + N)
@@ -7369,14 +7477,18 @@ const Game = {
             if (this.activeNPCs && this.activeNPCs.length > 0) {
                 (this.activeNPCs || []).forEach(npc => {
                     if (!npc.hasCollided && npc.type === 'ahead' && npc.y > 0 && npc.y < 220) {
-                        npc.baseSpeed += 25; // Motor devrini artırıp hızlanır
-                        npc.targetX = 82;    // Sağa emniyet şeridine yumuşak direksiyon kırar
-                        if (!npc.horned && audio.playNPCHorn) {
+                        npc.targetX = (this.lanePosition > 60) ? 24 : 82; // Boş şeride çevik kaçış
+                        npc.evasive = true;
+                        if (!npc.horned) {
                             npc.horned = true;
-                            setTimeout(() => audio.playNPCHorn((npc.x - this.lanePosition) / 30), 350);
+                            npc.baseSpeed = Math.min(115, Math.max(npc.baseSpeed + 25, this.speed + 22));
+                            if (audio.playNPCHorn) {
+                                setTimeout(() => audio.playNPCHorn((npc.x - this.lanePosition) / 30), 350);
+                            }
                         }
-                    } else if (!npc.hasCollided && npc.type === 'hazard' && npc.y > 30 && npc.y < 420) {
-                        npc.targetX = 21;    // Hatalı sollayan karşı araç panikle kendi sol şeridine kaçar!
+                    } else if (!npc.hasCollided && npc.type === 'hazard' && npc.y > 20 && npc.y < 460) {
+                        npc.targetX = 20;    // Hatalı sollayan karşı araç çevik manevrayla kendi sol şeridine kaçar!
+                        npc.evasive = true;
                         if (!npc.horned) {
                             npc.horned = true;
                             if (audio.playNPCHorn) {
@@ -7489,16 +7601,16 @@ const Game = {
         }
     },
 
-    showWarning: function (msg) {
+    showWarning: function (msg, silentSpeech = false) {
         const warningEl = document.getElementById('hud-warnings');
-        warningEl.innerText = msg;
+        if (warningEl) warningEl.innerText = msg;
 
-        // EKRAN OKUYUCU DÜZELTMESİ (A11Y): Görme engelli oyuncuların uyarıları duyabilmesi için
-        if (typeof audio !== 'undefined' && audio.speak) {
+        // EKRAN OKUYUCU DÜZELTMESİ (A11Y): İnsan sesli kaza/olay devrede değilken robotik TTS ile oku (üst üste binmeyi önler!)
+        if (!silentSpeech && typeof audio !== 'undefined' && audio.speak) {
             audio.speak(msg);
         }
 
-        setTimeout(() => { if (warningEl.innerText === msg) warningEl.innerText = ""; }, 2000);
+        setTimeout(() => { if (warningEl && warningEl.innerText === msg) warningEl.innerText = ""; }, 2000);
     }
 };
 

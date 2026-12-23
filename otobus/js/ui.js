@@ -302,8 +302,12 @@ const UI = {
             }
             if (typeof audio !== 'undefined') {
                 if (audio.stopSpeech) audio.stopSpeech();
+                if (typeof audio.stopAllRoadSounds === 'function') audio.stopAllRoadSounds();
                 if (typeof audio.updateCrowdAmbience === 'function') audio.updateCrowdAmbience(0, false, false);
                 if (typeof audio.updatePassengerCabinMurmur === 'function') audio.updatePassengerCabinMurmur(0, false);
+            }
+            if (typeof SmartEnvironmentEngine !== 'undefined' && typeof SmartEnvironmentEngine.stopAllAmbience === 'function') {
+                SmartEnvironmentEngine.stopAllAmbience();
             }
             if (typeof RoleplaySystem !== 'undefined' && typeof RoleplaySystem.stopPassengerMurmurIfNeeded === 'function') {
                 RoleplaySystem.stopPassengerMurmurIfNeeded();
@@ -1170,17 +1174,21 @@ const UI = {
 
     showLoading: function(text) {
         const loader = document.getElementById('global-progress');
-        document.getElementById('global-progress-text').innerText = text;
-        document.getElementById('global-progress-bar').style.width = "0%";
-        loader.classList.remove('hidden');
+        const textEl = document.getElementById('global-progress-text');
+        const barEl = document.getElementById('global-progress-bar');
+        if (textEl) textEl.innerText = text || '';
+        if (barEl) barEl.style.width = "0%";
+        if (loader) loader.classList.remove('hidden');
     },
 
     updateLoading: function(percentage) {
-        document.getElementById('global-progress-bar').style.width = `${percentage}%`;
+        const barEl = document.getElementById('global-progress-bar');
+        if (barEl) barEl.style.width = `${percentage}%`;
     },
 
     hideLoading: function() {
-        document.getElementById('global-progress').classList.add('hidden');
+        const loader = document.getElementById('global-progress');
+        if (loader) loader.classList.add('hidden');
     }
 };
 
@@ -1252,6 +1260,13 @@ const KeyboardNav = {
         this.updateFocus();
     },
     
+    setFocus: function(index, playSound = false) {
+        if (this.items.length === 0) return;
+        this.currentIndex = ((index % this.items.length) + this.items.length) % this.items.length;
+        if (playSound && typeof audio !== 'undefined' && audio.playNav) audio.playNav();
+        this.updateFocus();
+    },
+
     updateFocus: function() {
         document.querySelectorAll('.nav-focused').forEach(el => el.classList.remove('nav-focused'));
         
@@ -1388,8 +1403,10 @@ window.addEventListener('keydown', (e) => {
         const modalIds = [
             'captain-profile-inspector-modal',
             'leaderboard-modal',
+            'company-bankruptcy-modal',
             'create-company-modal',
-            'company-system-modal', 'welcome-calendar-modal',
+            'company-system-modal',
+            'welcome-calendar-modal',
             'company-modal',
             'district-picker-modal',
             'mode-selection-modal',
@@ -1414,25 +1431,91 @@ window.addEventListener('keydown', (e) => {
         for (const mId of modalIds) {
             const m = document.getElementById(mId);
             if (m && !m.classList.contains('hidden')) {
-                m.classList.add('hidden');
-                KeyboardNav.initForScreen();
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (mId === 'captain-profile-inspector-modal' && typeof LeaderboardSystem !== 'undefined' && typeof LeaderboardSystem.closeInspector === 'function') {
+                    LeaderboardSystem.closeInspector();
+                    return;
+                }
+                if (mId === 'leaderboard-modal' && typeof LeaderboardSystem !== 'undefined' && typeof LeaderboardSystem.close === 'function') {
+                    LeaderboardSystem.close();
+                    return;
+                }
+                if (mId === 'company-system-modal' && typeof CompanySystem !== 'undefined' && typeof CompanySystem.closeCompanyModal === 'function') {
+                    CompanySystem.closeCompanyModal();
+                    return;
+                }
+                if (mId === 'welcome-calendar-modal' && typeof WelcomeCalendar !== 'undefined' && typeof WelcomeCalendar.closeModal === 'function') {
+                    WelcomeCalendar.closeModal();
+                    return;
+                }
+                if (mId === 'smart-route-modal' && typeof AkilliRotaSistemi !== 'undefined' && typeof AkilliRotaSistemi.closeModal === 'function') {
+                    AkilliRotaSistemi.closeModal();
+                    return;
+                }
+                if ((mId === 'bus-garage-modal' || mId === 'garage-fleet-modal') && typeof BusFleet !== 'undefined' && typeof BusFleet.closeModal === 'function') {
+                    BusFleet.closeModal();
+                    return;
+                }
+                if (mId === 'sound-gallery-modal' && typeof SoundGallery !== 'undefined' && typeof SoundGallery.closeModal === 'function') {
+                    SoundGallery.closeModal();
+                    return;
+                }
+                if ((mId === 'driver-badges-modal' || mId === 'badges-modal') && typeof DriverBadges !== 'undefined' && typeof DriverBadges.closeModal === 'function') {
+                    DriverBadges.closeModal();
+                    return;
+                }
+                if (mId === 'stop-collection-modal' && typeof StopDiscovery !== 'undefined' && typeof StopDiscovery.closeModal === 'function') {
+                    StopDiscovery.closeModal();
+                    return;
+                }
+                if ((mId === 'tutorial-assistant-modal' || mId === 'tutorial-modal') && typeof window !== 'undefined' && window.voiceAssistant && typeof window.voiceAssistant.closeTutorialModal === 'function') {
+                    window.voiceAssistant.closeTutorialModal();
+                    return;
+                }
+                if (mId === 'multiplayer-radar-modal' && typeof Multiplayer !== 'undefined' && typeof Multiplayer.closeRadarModal === 'function') {
+                    Multiplayer.closeRadarModal();
+                    return;
+                }
+                if (mId === 'facility-modal' && typeof HighwayFacilities !== 'undefined' && typeof HighwayFacilities.closeFacilityModal === 'function') {
+                    HighwayFacilities.closeFacilityModal();
+                    return;
+                }
+                if (mId === 'hgs-modal' && typeof HighwayFacilities !== 'undefined' && typeof HighwayFacilities.closeHgsModal === 'function') {
+                    HighwayFacilities.closeHgsModal();
+                    return;
+                }
+                if (mId === 'roleplay-modal' && typeof RoleplaySystem !== 'undefined' && typeof RoleplaySystem.closeModal === 'function') {
+                    RoleplaySystem.closeModal();
+                    return;
+                }
+                if (mId === 'bus-concept-modal' && typeof BusConceptGuide !== 'undefined' && typeof BusConceptGuide.closeModal === 'function') {
+                    BusConceptGuide.closeModal();
+                    return;
+                }
                 if (mId === 'district-picker-modal') {
-                    if (typeof freePickerState !== 'undefined') {
+                    const renderStepFn = (typeof renderFreePickerCurrentStep === 'function')
+                        ? renderFreePickerCurrentStep
+                        : ((typeof window !== 'undefined' && typeof window.renderFreePickerCurrentStep === 'function') ? window.renderFreePickerCurrentStep : null);
+                    if (typeof freePickerState !== 'undefined' && renderStepFn) {
                         if (freePickerState.step === 'neighborhood') {
                             freePickerState.step = 'district';
-                            m.classList.remove('hidden');
-                            if (typeof renderFreePickerCurrentStep === 'function') renderFreePickerCurrentStep();
+                            renderStepFn();
                             return;
                         } else if (freePickerState.step === 'district') {
                             freePickerState.step = 'city';
-                            m.classList.remove('hidden');
-                            if (typeof renderFreePickerCurrentStep === 'function') renderFreePickerCurrentStep();
+                            renderStepFn();
                             return;
                         }
                     }
+                    m.classList.add('hidden');
+                    KeyboardNav.initForScreen();
                     const btnChange = document.getElementById('btn-change-active-district');
-                    if (btnChange) btnChange.focus();
+                    if (btnChange && !btnChange.closest('.hidden')) btnChange.focus();
+                    return;
                 }
+                m.classList.add('hidden');
+                KeyboardNav.initForScreen();
                 return;
             }
         }
@@ -1441,7 +1524,7 @@ window.addEventListener('keydown', (e) => {
     }
 
     // 2. SHIFT + OK TUŞLARI: PUSULA VE 4 YÖN SİSTEMİ (Kuzey, Güney, Doğu, Batı)
-    if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (e.shiftKey && !isTextInputElement(activeEl) && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         if (typeof CompassSystem !== 'undefined' && typeof CompassSystem.handleDirection === 'function') {
             CompassSystem.handleDirection(e.key);
@@ -1451,8 +1534,8 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    // 3. SHIFT + A: Adım adım görevin adımlarını okur (Hem menüde hem sürüşte çalışır)
-    if (e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+    // 3. SHIFT + A: Adım adım görevin adımlarını okur (Hem menüde hem sürüşte çalışır, yazı kutusunda çalışmaz)
+    if (e.shiftKey && !isTextInputElement(activeEl) && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault();
         if (typeof MissionReader !== 'undefined') MissionReader.readNextStep();
         return;
@@ -1468,7 +1551,8 @@ window.addEventListener('keydown', (e) => {
     // SES DÜZEYİ KONTROLLERİ (PageUp/PageDown: Müzik Sesi | Home/End: Oyun Ses Düzeyi)
     // "ana menüde müziğin sesini açmak için sayfa yukarı sayfa aşşağı tuşları kullanılsın
     // oyun ses düzzeyi ni kısıp açmak isiçinde home ve ent tuşları kullanılsın."
-    if (!isFormFieldElement(activeEl) || !isTextInputElement(activeEl)) {
+    const inLabTutorial = Boolean(typeof window !== 'undefined' && window.voiceAssistant && typeof window.voiceAssistant.isTutorialModalOpen === 'function' && window.voiceAssistant.isTutorialModalOpen() && window.voiceAssistant.currentStageFilter === 'lab');
+    if (!isFormFieldElement(activeEl) && !inLabTutorial && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const inBus = isDriving
             || (document.getElementById('driving-screen') && !document.getElementById('driving-screen').classList.contains('hidden'))
             || (document.getElementById('stop-screen') && !document.getElementById('stop-screen').classList.contains('hidden'));
@@ -1510,25 +1594,33 @@ window.addEventListener('keydown', (e) => {
         }
         // İkincil kısayollar (+ ve -)
         if (e.key === '+' || e.key === '=') {
-            e.preventDefault();
-            if (typeof audio !== 'undefined' && audio.adjustMusicVolume) {
-                audio.adjustMusicVolume(0.1);
+            if (!inBus) {
+                e.preventDefault();
+                if (typeof audio !== 'undefined' && audio.adjustMusicVolume) {
+                    audio.adjustMusicVolume(0.1);
+                }
             }
             return;
         }
         if (e.key === '-' || e.key === '_') {
-            e.preventDefault();
-            if (typeof audio !== 'undefined' && audio.adjustMusicVolume) {
-                audio.adjustMusicVolume(-0.1);
+            if (!inBus) {
+                e.preventDefault();
+                if (typeof audio !== 'undefined' && audio.adjustMusicVolume) {
+                    audio.adjustMusicVolume(-0.1);
+                }
             }
             return;
         }
     }
 
+    const hasOpenModal = (typeof audio !== 'undefined' && typeof audio.isAnyModalOverlayOpen === 'function')
+        ? audio.isAnyModalOverlayOpen()
+        : Boolean(document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)'));
+
     // 5. TAB TUŞU DAVRANIŞI:
     // "fform alanlarında veya yazı alanlarında tap tuşları etkili olsun."
     if (e.key === 'Tab') {
-        if (isDriving) {
+        if (isDriving && !hasOpenModal) {
             e.preventDefault();
             return;
         }
@@ -1613,8 +1705,8 @@ window.addEventListener('keydown', (e) => {
         }
     }
 
-    // SÜRÜŞ ESNASINDA DİĞER OK TUŞLARI OTOBÜSÜ YÖNETİR
-    if (isDriving) return;
+    // SÜRÜŞ ESNASINDA (AÇIK MODAL YOKSA) DİĞER OK TUŞLARI OTOBÜSÜ YÖNETİR
+    if (isDriving && !hasOpenModal) return;
 
     // 7. ÖGELER ARASI DOLAŞMA: SADECE SAĞ VE SOL OKLAR
     // "ögeler arası dolaşmak için sadece sağ ve sol oklar kullanılsın"

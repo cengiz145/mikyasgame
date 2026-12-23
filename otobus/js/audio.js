@@ -289,6 +289,170 @@ class AudioSystem {
                 console.error("Idle buffer yüklenirken hata:", e);
             }
         }
+
+        // TTS ses önbelleğini RAM + IndexedDB üzerinden başlat ve eski localStorage şişkinliğini temizle
+        this.initTtsCacheAndPurgeLocalStorage();
+    }
+
+    initTtsCacheAndPurgeLocalStorage() {
+        this.ttsMemoryCache = new Map();
+        this.ttsMemoryLimit = 80;
+        this.ttsIdbLimit = 250;
+        this.ttsDbPromise = null;
+
+        const toMigrate = [];
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const keysToRemove = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.indexOf('tts_ai_') === 0) {
+                        keysToRemove.push(k);
+                    }
+                }
+                for (let i = 0; i < keysToRemove.length; i++) {
+                    const k = keysToRemove[i];
+                    const phrase = k.replace(/^tts_ai_[^_]+_/, '');
+                    if (toMigrate.length < 40 && !this.isVolatileTtsPhrase(phrase)) {
+                        try {
+                            const val = localStorage.getItem(k);
+                            if (val) {
+                                toMigrate.push({ key: k, audio: val });
+                                if (this.ttsMemoryCache.size < 30) {
+                                    this.ttsMemoryCache.set(k, val);
+                                }
+                            }
+                        } catch (e) { }
+                    }
+                    try { localStorage.removeItem(k); } catch (e) { }
+                }
+                if (keysToRemove.length > 0) {
+                    console.log(`[AudioSystem] localStorage TTS önbelleği temizlendi (${keysToRemove.length} eski ses kaydı kaldırıldı).`);
+                }
+            }
+        } catch (e) { }
+
+        if (typeof indexedDB !== 'undefined') {
+            this.ttsDbPromise = new Promise((resolve) => {
+                try {
+                    const req = indexedDB.open('MikyasOtobusTTSCache_v1', 1);
+                    req.onupgradeneeded = (ev) => {
+                        const db = ev.target.result;
+                        if (!db.objectStoreNames.contains('clips')) {
+                            const store = db.createObjectStore('clips', { keyPath: 'key' });
+                            store.createIndex('ts', 'ts', { unique: false });
+                        }
+                    };
+                    req.onsuccess = (ev) => resolve(ev.target.result);
+                    req.onerror = () => resolve(null);
+                    req.onblocked = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+
+            if (toMigrate.length > 0) {
+                this.ttsDbPromise.then((db) => {
+                    if (!db) return;
+                    try {
+                        const tx = db.transaction('clips', 'readwrite');
+                        const store = tx.objectStore('clips');
+                        const now = Date.now();
+                        toMigrate.forEach((item, idx) => {
+                            store.put({ key: item.key, audio: item.audio, ts: now - idx });
+                        });
+                    } catch (e) { }
+                });
+            }
+        }
+    }
+
+    isVolatileTtsPhrase(text) {
+        if (!text) return true;
+        return /Kalan mesafe:|Tahmini varış süresi:|Mevcut yakıt seviyeniz|\b\d+(?:[.,]\d+)?\s*(?:metre|kilometre|saniye|litre)\b/i.test(text);
+    }
+
+    putTtsMemoryCache(key, audioBase64) {
+        if (!key || !audioBase64) return;
+        if (this.ttsMemoryCache.has(key)) {
+            this.ttsMemoryCache.delete(key);
+        } else if (this.ttsMemoryCache.size >= this.ttsMemoryLimit) {
+            const oldestKey = this.ttsMemoryCache.keys().next().value;
+            if (oldestKey !== undefined) this.ttsMemoryCache.delete(oldestKey);
+        }
+        this.ttsMemoryCache.set(key, audioBase64);
+    }
+
+    async getTtsCachedAudio(cacheKey) {
+        if (!cacheKey) return null;
+        if (this.ttsMemoryCache && this.ttsMemoryCache.has(cacheKey)) {
+            const hit = this.ttsMemoryCache.get(cacheKey);
+            this.putTtsMemoryCache(cacheKey, hit);
+            return hit;
+        }
+        if (!this.ttsDbPromise) return null;
+        try {
+            const db = await Promise.race([
+                this.ttsDbPromise,
+                new Promise((r) => setTimeout(() => r(null), 250))
+            ]);
+            if (!db) return null;
+            return await new Promise((resolve) => {
+                let settled = false;
+                const finish = (val) => { if (!settled) { settled = true; resolve(val); } };
+                const timer = setTimeout(() => finish(null), 250);
+                try {
+                    const tx = db.transaction('clips', 'readonly');
+                    const req = tx.objectStore('clips').get(cacheKey);
+                    req.onsuccess = () => {
+                        clearTimeout(timer);
+                        const rec = req.result;
+                        if (rec && rec.audio) {
+                            this.putTtsMemoryCache(cacheKey, rec.audio);
+                            finish(rec.audio);
+                        } else {
+                            finish(null);
+                        }
+                    };
+                    req.onerror = () => { clearTimeout(timer); finish(null); };
+                } catch (e) {
+                    clearTimeout(timer);
+                    finish(null);
+                }
+            });
+        } catch (e) {
+            return null;
+        }
+    }
+
+    saveTtsCachedAudio(cacheKey, audioBase64, rawText) {
+        if (!cacheKey || !audioBase64) return;
+        this.putTtsMemoryCache(cacheKey, audioBase64);
+        if (this.isVolatileTtsPhrase(rawText) || !this.ttsDbPromise) return;
+        this.ttsDbPromise.then((db) => {
+            if (!db) return;
+            try {
+                const tx = db.transaction('clips', 'readwrite');
+                const store = tx.objectStore('clips');
+                store.put({ key: cacheKey, audio: audioBase64, ts: Date.now() });
+                const countReq = store.count();
+                countReq.onsuccess = () => {
+                    const extra = (countReq.result || 0) - this.ttsIdbLimit;
+                    if (extra > 0) {
+                        const idx = store.index('ts');
+                        let removed = 0;
+                        idx.openCursor().onsuccess = (ev) => {
+                            const cursor = ev.target.result;
+                            if (cursor && removed < extra) {
+                                cursor.delete();
+                                removed++;
+                                cursor.continue();
+                            }
+                        };
+                    }
+                };
+            } catch (e) { }
+        });
     }
 
     init() {
@@ -326,14 +490,14 @@ class AudioSystem {
             this.envMerger.connect(this.ctx.destination);
 
             // 3D Dinleyici Ayarları
-            if (this.ctx.listener.positionX) {
+            if (this.ctx.listener && this.ctx.listener.positionX) {
                 this.ctx.listener.positionX.value = 0;
                 this.ctx.listener.positionY.value = 0;
                 this.ctx.listener.positionZ.value = 0;
                 this.ctx.listener.forwardX.value = 0;
                 this.ctx.listener.forwardY.value = 0;
                 this.ctx.listener.forwardZ.value = 1; // Z ekseninde ileriye bakıyor
-            } else {
+            } else if (this.ctx.listener && typeof this.ctx.listener.setPosition === 'function') {
                 this.ctx.listener.setPosition(0, 0, 0);
                 this.ctx.listener.setOrientation(0, 0, 1, 0, 1, 0);
             }
@@ -1372,10 +1536,15 @@ class AudioSystem {
 
     // Uzaktaki Ender Kaza Sesi
     playDistantCrash(pan = 0.5) {
-        if (!this.sounds || !this.sounds.crash) return;
+        if (!this.sounds || !this.sounds.crash || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
+        const safePan = Math.max(-1, Math.min(1, Number(pan) || 0));
         const id = this.sounds.crash.play();
-        this.sounds.crash.stereo(pan, id);
-        this.sounds.crash.volume(0.35, id);
+        if (typeof this.sounds.crash.stereo === 'function') {
+            this.sounds.crash.stereo(safePan, id);
+        }
+        this.sounds.crash.volume(Math.min(1.0, 0.35 * volScale), id);
     }
 
     // --- FREESOUND GERÇEK YOLCU AKUSTİK TEPKİLERİ ---
@@ -1473,7 +1642,8 @@ class AudioSystem {
         this._murmurFadingOut = false;
 
         // En az 3 yolcu varken tatlı kabin mırıltısı (her karede fade sıfırlanmasını önlemek için eşikli güncelleme)
-        const targetVol = Math.min(0.11, 0.025 + (passengerCount / 60) * 0.085) * volScale;
+        const duckMult = this._isDuckedForAnnouncement ? 0.28 : 1.0;
+        const targetVol = Math.min(0.11, 0.025 + (passengerCount / 60) * 0.085) * volScale * duckMult;
         if (!this.sounds.passengerMurmur.playing()) {
             this._lastMurmurTargetVol = targetVol;
             this.sounds.passengerMurmur.volume(0);
@@ -1836,20 +2006,19 @@ class AudioSystem {
 
     stopAllRoadSounds() {
         if (!this.sounds) return;
-        ['roadAsphalt', 'roadGravel', 'roadGravelAsphalt', 'roadWind', 'cityAmbience', 'cabinAmbience'].forEach(key => {
+        ['roadAsphalt', 'roadGravel', 'roadGravelAsphalt', 'roadWind', 'cityAmbience', 'cabinAmbience', 'snowTires'].forEach(key => {
             const snd = this.sounds[key];
-            if (snd && snd.playing()) {
+            if (snd && snd.playing() && !snd._mikyasFadingOut) {
+                snd._mikyasFadingOut = true;
                 snd.fade(snd.volume(), 0, 200);
-                setTimeout(() => { if (snd) snd.pause(); }, 200);
+                setTimeout(() => {
+                    if (snd) {
+                        snd.pause();
+                        snd._mikyasFadingOut = false;
+                    }
+                }, 220);
             }
         });
-        if (typeof Game !== 'undefined' && Array.isArray(Game.activeNPCs) && Game.activeNPCs.length > 0) {
-            Game.activeNPCs.forEach(n => {
-                if (n && n.audioObj && typeof n.audioObj.stop === 'function') {
-                    try { n.audioObj.stop(); } catch (e) {}
-                }
-            });
-        }
     }
 
     updateEngineSound(speed, rpm = null, gear = null, isThrottle = false) {
@@ -2867,6 +3036,16 @@ class AudioSystem {
                 this.environmentMixer.gain.setTargetAtTime(baseVol, this.ctx.currentTime, 0.18);
             } catch (e) { }
         }
+        if (this.sounds && this.sounds.passengerMurmur && this.sounds.passengerMurmur.playing()) {
+            this._lastMurmurTargetVol = -1;
+            const passCnt = (typeof Game !== 'undefined' && typeof Game.passengersOnBoard === 'number') ? Game.passengersOnBoard : 0;
+            const moving = Boolean(typeof Game !== 'undefined' && Game.isDriving && Game.speed > 2);
+            if (passCnt >= 3 && moving && !this.isMuted) {
+                const restoredVol = Math.min(0.11, 0.025 + (passCnt / 60) * 0.085) * baseVol;
+                this._lastMurmurTargetVol = restoredVol;
+                try { this.sounds.passengerMurmur.fade(this.sounds.passengerMurmur.volume(), restoredVol, 350); } catch (e) { }
+            }
+        }
     }
 
     boostSpeechAudioElement(audioEl, boostGain = 1.95) {
@@ -3641,30 +3820,36 @@ class AudioSystem {
 
         try {
             const filename = NPC_SOUNDS[Math.floor(Math.random() * NPC_SOUNDS.length)];
+            const safePan = Math.max(-1, Math.min(1, Number(initialPan) || 0));
 
             const howlObj = new Howl({
                 src: [`sounds/npc/${filename}`],
-                stereo: initialPan,
+                stereo: safePan,
                 loop: true, // Araç yaklaşıp uzaklaşırken sesin zamansız kesilmesini önler
                 volume: 0.0, // Başlangıçta sessiz (uzakta)
                 html5: false // Web Audio API StereoPanner kullansın
             });
 
             const soundId = howlObj.play();
-            howlObj.stereo(initialPan, soundId);
+            howlObj.stereo(safePan, soundId);
+            let stopped = false;
 
             return {
                 howlObj: howlObj,
                 soundId: soundId,
+                isStopped: () => stopped,
                 stop: () => {
+                    if (stopped) return;
+                    stopped = true;
                     try {
-                        howlObj.fade(howlObj.volume(soundId), 0, 350, soundId);
+                        const curVol = Math.max(0, Math.min(1, Number(howlObj.volume(soundId)) || 0));
+                        howlObj.fade(curVol, 0, 320, soundId);
                         setTimeout(() => {
                             try {
                                 howlObj.stop(soundId);
                                 howlObj.unload();
                             } catch (e) { }
-                        }, 400);
+                        }, 360);
                     } catch (e) { }
                 }
             };
@@ -4027,12 +4212,12 @@ class AudioSystem {
             window.speechSynthesis.resume();
         }
 
-        // Önbellekte varsa çal
+        // Önbellekte varsa çal (RAM + IndexedDB; localStorage kotasını asla doldurmaz)
         const cacheKey = "tts_ai_leda_" + cleanNavText;
         try {
-            const cachedAudio = localStorage.getItem(cacheKey);
+            const cachedAudio = await this.getTtsCachedAudio(cacheKey);
+            if (this.sequenceId !== currentSeqId) return;
             if (cachedAudio) {
-                if (this.sequenceId !== currentSeqId) return;
                 const ttsAudio = new Audio("data:audio/mp3;base64," + cachedAudio);
                 this.boostSpeechAudioElement(ttsAudio, 1.95);
                 this.duckForAnnouncement(Math.min(9000, Math.max(2500, cleanNavText.length * 75)));
@@ -4071,7 +4256,7 @@ class AudioSystem {
                 if (response.ok) {
                     const data = await response.json();
                     if (this.sequenceId !== currentSeqId) return;
-                    try { localStorage.setItem(cacheKey, data.audioContent); } catch (e) { }
+                    this.saveTtsCachedAudio(cacheKey, data.audioContent, cleanNavText);
                     const ttsAudio = new Audio("data:audio/mp3;base64," + data.audioContent);
                     this.boostSpeechAudioElement(ttsAudio, 1.95);
                     this.duckForAnnouncement(Math.min(9000, Math.max(2500, cleanNavText.length * 75)));
@@ -4113,9 +4298,11 @@ class AudioSystem {
         this.ambientSources = [];
 
         let currentZ = 0;
+        if (!routeData || !Array.isArray(routeData.stops)) return;
 
         for (let i = 0; i < routeData.stops.length; i++) {
             const stop = routeData.stops[i];
+            if (!stop) continue;
 
             let stopNameLower = (stop.name || "").toLowerCase();
             let terrainType = "asfalt";
@@ -4134,7 +4321,8 @@ class AudioSystem {
                 this.createPannerSource(terrainType, currentZ, xPos);
             }
 
-            currentZ += (stop.gercekMesafeSonraki * 1000);
+            const legKm = (typeof stop.gercekMesafeSonraki === 'number' && !isNaN(stop.gercekMesafeSonraki) && stop.gercekMesafeSonraki > 0) ? stop.gercekMesafeSonraki : 0.9;
+            currentZ += (legKm * 1000);
         }
     }
 
@@ -4483,6 +4671,25 @@ class AudioSystem {
     }
 
 }
+
+window.purgeTransientLocalStorage = function () {
+    try {
+        if (typeof localStorage === 'undefined') return 0;
+        const transientKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.indexOf('tts_ai_') === 0 || k.indexOf('live_weather_cache_') === 0)) {
+                transientKeys.push(k);
+            }
+        }
+        transientKeys.forEach((k) => {
+            try { localStorage.removeItem(k); } catch (e) { }
+        });
+        return transientKeys.length;
+    } catch (e) {
+        return 0;
+    }
+};
 
 const audio = new AudioSystem();
 

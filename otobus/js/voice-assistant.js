@@ -228,11 +228,12 @@ class VoiceAssistant {
             if (this.isTutorialModalOpen() && this.currentStageFilter === 'lab') {
                 const currentStep = (this.guidedSteps && this.guidedSteps[this.guidedStep - 1]) ? this.guidedSteps[this.guidedStep - 1] : null;
                 if (currentStep && !currentStep.isGraduation) {
+                    if (!e.key || e.ctrlKey || e.altKey || e.metaKey) return;
                     const k = e.key.toLowerCase();
                     const isTarget = (k === currentStep.targetKey) || (currentStep.altTargetKey && k === currentStep.altTargetKey);
 
-                    // Tab, Shift, Alt, Ctrl gibi gezinme tuşlarına dokunma
-                    if (['tab', 'shift', 'control', 'alt', 'escape', 'f1', 'enter'].includes(k)) {
+                    // Menü/sekme gezinme (Sağ/Sol Ok) ve yardımcı sistem tuşlarına dokunma
+                    if (!isTarget && ['tab', 'shift', 'control', 'alt', 'meta', 'escape', 'f1', 'f2', 'f3', 'enter', 'arrowleft', 'arrowright', 'insert', 'capslock', 'numlock', 'scrolllock', 'contextmenu'].includes(k)) {
                         return;
                     }
 
@@ -672,11 +673,30 @@ class VoiceAssistant {
         if (btnDict) {
             btnDict.addEventListener('click', () => {
                 if (typeof BusConceptGuide !== 'undefined' && typeof BusConceptGuide.openModal === 'function') {
+                    this.closeTutorialModal();
                     BusConceptGuide.openModal();
                 } else if (typeof audio !== 'undefined' && audio.speak) {
                     audio.speak("F2 veya Shift K tuşuna basarak Başucu Sözlüğünü açabilirsiniz.");
                 }
             });
+        }
+
+        // Tüm Mekanik Rehberini Baştan Sona Oku Butonu
+        const btnReadAllDoc = container.querySelector('#btn-read-all-mechanics-doc');
+        if (btnReadAllDoc) {
+            btnReadAllDoc.addEventListener('click', () => {
+                const allTexts = Array.from(container.querySelectorAll('.btn-read-section'))
+                    .map(b => b.getAttribute('data-text'))
+                    .filter(Boolean);
+                if (allTexts.length > 0 && typeof audio !== 'undefined' && audio.speak) {
+                    if (audio.stopAllSoundEffects) audio.stopAllSoundEffects();
+                    audio.speak(allTexts.join(' '));
+                }
+            });
+        }
+
+        if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+            KeyboardNav.initForScreen();
         }
     }
 
@@ -1091,6 +1111,10 @@ class VoiceAssistant {
                 }
             });
         });
+
+        if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+            KeyboardNav.initForScreen();
+        }
     }
 
     initGuidedLab() {
@@ -1535,6 +1559,7 @@ class VoiceAssistant {
         // KULLANICI KURALI:
         // "ses bittiğinde bir sonraki adıma geçerken sesi kapat. eğitim okunurken sesler sussun ki ekran okuyucuyla eğitimi tamamlamak kolay olsun."
         this.stepTransitionTimeout = setTimeout(() => {
+            if (!this.isTutorialModalOpen() || this.currentStageFilter !== 'lab') return;
             // Ses bittiğinde, bir sonraki adıma geçmeden hemen önce TÜM SESLERİ KAPAT!
             if (typeof audio !== 'undefined' && audio.stopAllSoundEffects) {
                 audio.stopAllSoundEffects();
@@ -1548,6 +1573,7 @@ class VoiceAssistant {
             if (nextStep && !nextStep.isGraduation && typeof audio !== 'undefined') {
                 // Ekran okuyucu (NVDA vb.) sessizlik içinde talimatı net bir şekilde okusun
                 setTimeout(() => {
+                    if (!this.isTutorialModalOpen() || this.currentStageFilter !== 'lab') return;
                     if (audio.speak) audio.speak(nextStep.instruction);
                     if (audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(nextStep.instruction);
                 }, 200);
@@ -1910,7 +1936,10 @@ class VoiceAssistant {
         const tabMech = document.getElementById('tab-acad-mechanics');
         if (tabMech) tabMech.addEventListener('click', () => this.setAcademyTab('mechanics'));
 
-        const tabKarne = document.getElementById('tab-acad-karne') || document.getElementById('tab-acad-seruven');
+        const tabComp = document.getElementById('tab-acad-company');
+        if (tabComp) tabComp.addEventListener('click', () => this.setAcademyTab('company'));
+
+        const tabKarne = document.getElementById('tab-acad-karne');
         if (tabKarne) tabKarne.addEventListener('click', () => this.setAcademyTab('seruven'));
 
         const tabSeruven = document.getElementById('tab-acad-seruven');
@@ -2067,71 +2096,52 @@ class VoiceAssistant {
                 return;
             }
         }
-        if (command.includes("403") || command.includes("o403") || command.includes("efsane")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_o403_rhd");
-                return;
+        const selectOwnedBusByVoice = (busId) => {
+            if (typeof BusFleet === 'undefined') return false;
+            if (typeof BusFleet.isBusOwned === 'function' && !BusFleet.isBusOwned(busId)) {
+                const bObj = Array.isArray(BusFleet.buses) ? BusFleet.buses.find(x => x.id === busId) : null;
+                const bName = bObj ? (bObj.fullName || bObj.name) : "Bu otobüs";
+                const warn = `${bName} henüz garajınızda yok. Satın almak için otobüs galerisini açabilirsiniz.`;
+                if (typeof audio !== 'undefined' && audio.speak) audio.speak(warn);
+                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛒 " + warn, "info");
+                return true;
             }
+            BusFleet.selectBus(busId);
+            return true;
+        };
+
+        if (command.includes("403") || command.includes("o403")) {
+            if (selectOwnedBusByVoice("mercedes_o403_rhd")) return;
         }
         if (command.includes("safir") || command.includes("temsa")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("temsa_safir_plus");
-                return;
-            }
+            if (selectOwnedBusByVoice("temsa_safir_plus")) return;
         }
         if (command.includes("isuzu") || command.includes("novo") || command.includes("midibüs")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("isuzu_novo_lux");
-                return;
-            }
+            if (selectOwnedBusByVoice("isuzu_novo_lux")) return;
         }
         if (command.includes("travego")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_travego_16shd");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_travego_16shd")) return;
         }
         if (command.includes("tourismo")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_tourismo_16rhd");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_tourismo_16rhd")) return;
         }
         if (command.includes("setra")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("setra_topclass_s516");
-                return;
-            }
+            if (selectOwnedBusByVoice("setra_topclass_s516")) return;
         }
         if (command.includes("körüklü") || command.includes("körük")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_conecto_g");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_conecto_g")) return;
         }
         if (command.includes("conecto")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_conecto_12m");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_conecto_12m")) return;
         }
-        if (command.includes("otokar") || command.includes("kent")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("otokar_kent_lf");
-                return;
-            }
+        if (/\botokar\b|\bkent\s*lf\b/i.test(command)) {
+            if (selectOwnedBusByVoice("otokar_kent_lf")) return;
         }
-        if (command.includes("man") || command.includes("lions coach")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("man_lions_coach");
-                return;
-            }
+        if (/\bman\s+lions\b|\blions\s*coach\b|\bman\s+otob[üu]s/i.test(command)) {
+            if (selectOwnedBusByVoice("man_lions_coach")) return;
         }
         if (command.includes("neoplan") || command.includes("cityliner")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("neoplan_cityliner");
-                return;
-            }
+            if (selectOwnedBusByVoice("neoplan_cityliner")) return;
         }
 
         // --- AKILLI ROTA SİSTEMİ (NEREDEN ➔ NEREYE) ---
@@ -2655,7 +2665,11 @@ class VoiceAssistant {
         }
 
         if (command.includes("neredeyiz") || command.includes("mesafe") || command.includes("ne kadar kaldı")) {
-            let distance = Math.floor(Game.currentDistanceToNext);
+            if (!Game.activeRouteData || typeof Game.currentDistanceToNext !== 'number' || isNaN(Game.currentDistanceToNext)) {
+                audio.speak("Şu an aktif bir seferde değiliz.");
+                return;
+            }
+            let distance = Math.max(0, Math.floor(Game.currentDistanceToNext));
             let unit = "metre";
             if (distance > 1000) {
                 distance = (distance / 1000).toFixed(1);
@@ -2676,8 +2690,9 @@ class VoiceAssistant {
         }
 
         if (command.includes("zaman") || command.includes("saat")) {
-            const h = Math.floor(Game.clockMinutes / 60).toString().padStart(2, '0');
-            const m = Math.floor(Game.clockMinutes % 60).toString().padStart(2, '0');
+            const mins = (typeof Game.clockMinutes === 'number' && !isNaN(Game.clockMinutes)) ? ((Math.floor(Game.clockMinutes) % 1440) + 1440) % 1440 : 480;
+            const h = Math.floor(mins / 60).toString().padStart(2, '0');
+            const m = Math.floor(mins % 60).toString().padStart(2, '0');
             audio.speak(`Oyun saati şu an ${h}:${m}.`);
             return;
         }
@@ -2730,9 +2745,17 @@ class VoiceAssistant {
 }
 
 // Global olarak başlat
-document.addEventListener('DOMContentLoaded', () => {
+const initVoiceAssistantGlobal = () => {
+    if (window.voiceAssistant) return;
     window.voiceAssistant = new VoiceAssistant();
     if (window.voiceAssistant.initTutorialUI) {
         window.voiceAssistant.initTutorialUI();
     }
-});
+};
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initVoiceAssistantGlobal);
+    } else {
+        initVoiceAssistantGlobal();
+    }
+}

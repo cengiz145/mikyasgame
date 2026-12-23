@@ -1080,8 +1080,20 @@
             return this.data.institutions[instId] || this.data.institutions[targetKey] || 1;
         },
 
+        isCompanyModalOpen: function () {
+            const m = (typeof document !== 'undefined') ? document.getElementById('company-system-modal') : null;
+            return Boolean(m && !m.classList.contains('hidden'));
+        },
+
+        getSynthVolScale: function () {
+            if (typeof audio !== 'undefined' && audio.isMuted) return 0;
+            return (typeof audio !== 'undefined' && typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+        },
+
         // Kurum Büyütme / Seviye Atlama Sesi (Majör Arpej)
         playLevelUpChime: function() {
+            const volScale = this.getSynthVolScale();
+            if (volScale <= 0.01) return;
             const ctx = this.getAudioCtx();
             if (!ctx) return;
             try {
@@ -1095,7 +1107,7 @@
                     osc.type = 'triangle';
                     osc.frequency.setValueAtTime(freq, t);
                     gain.gain.setValueAtTime(0.001, t);
-                    gain.gain.linearRampToValueAtTime(0.28, t + 0.02);
+                    gain.gain.linearRampToValueAtTime(0.28 * volScale, t + 0.02);
                     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
                     osc.connect(gain);
                     gain.connect(ctx.destination);
@@ -1679,12 +1691,14 @@
 
             document.body.insertAdjacentHTML('beforeend', modalHtml);
 
-            document.getElementById('btn-close-create-comp-modal').addEventListener('click', () => {
+            const closeCreateModal = () => {
                 document.getElementById('create-company-modal').classList.add('hidden');
-            });
-            document.getElementById('btn-cancel-create-comp').addEventListener('click', () => {
-                document.getElementById('create-company-modal').classList.add('hidden');
-            });
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                    KeyboardNav.initForScreen();
+                }
+            };
+            document.getElementById('btn-close-create-comp-modal').addEventListener('click', closeCreateModal);
+            document.getElementById('btn-cancel-create-comp').addEventListener('click', closeCreateModal);
 
             const provSelect = document.getElementById('new-comp-province-select');
             const distSelect = document.getElementById('new-comp-district-select');
@@ -2428,10 +2442,20 @@
 
         // Verileri Kaydet
         saveData: function () {
+            const serialized = JSON.stringify(this.data);
             try {
-                localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.data));
+                localStorage.setItem(this.STORAGE_KEY, serialized);
             } catch (e) {
-                console.warn("[CompanySystem] Kaydetme hatası:", e);
+                if (typeof window !== 'undefined' && typeof window.purgeTransientLocalStorage === 'function') {
+                    window.purgeTransientLocalStorage();
+                    try {
+                        localStorage.setItem(this.STORAGE_KEY, serialized);
+                    } catch (e2) {
+                        console.warn("[CompanySystem] Kaydetme hatası:", e2);
+                    }
+                } else {
+                    console.warn("[CompanySystem] Kaydetme hatası:", e);
+                }
             }
             if (typeof Game !== 'undefined' && typeof Game.saveData === 'function') {
                 Game.saveData();
@@ -2929,20 +2953,21 @@
         },
 
         // Şoförü Sefere Çıkart (Gerçek Araç ve Rota ile)
-        dispatchDriver: function (driverId, routeId, busId) {
+        dispatchDriver: function (driverId, routeId, busId, isAutoBackground = false) {
             const driver = this.data.hiredDrivers.find(d => d.id === driverId);
             const route = this.availableRoutes.find(r => r.id === routeId);
             if (!driver || !route) return false;
 
             const selectedBusId = busId || driver.assignedBusId || "otokar_kent_lf";
             const bus = this.getBusInfo(selectedBusId);
+            const allowVoice = !isAutoBackground || this.isCompanyModalOpen();
 
             // Uzun yol rütbe kontrolü
             if (route.minRankLevel && (driver.rankLevel || 1) < route.minRankLevel) {
                 const reqRank = this.ranks.find(r => r.level === route.minRankLevel);
                 const reqTitle = reqRank ? reqRank.title : `${route.minRankLevel}. Seviye Kaptan`;
                 const warnMsg = `Uzun Yol Tecrübesi Yetersiz: ${driver.name} (${driver.rankTitle || 'Kaptan'}), ${route.name} seferine çıkamaz! En az ${reqTitle} tecrübesi şarttır.`;
-                if (typeof audio !== 'undefined' && audio.speak) audio.speak(warnMsg);
+                if (allowVoice && typeof audio !== 'undefined' && audio.speak) audio.speak(warnMsg);
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(`⛔ ${warnMsg}`, "warning");
                 return false;
             }
@@ -2951,8 +2976,8 @@
             const cond = this.getBusCondition(selectedBusId);
             if (cond < 20) {
                 const warnMsg = `ARIZA RİSKİ! ${bus.fullName} kondisyonu % ${cond}! Seferden önce acil bakım yaptırmalısınız.`;
-                if (typeof audio !== 'undefined' && audio.speak) audio.speak(warnMsg);
-                if (typeof UI !== 'undefined') UI.showToast(`⚠️ ${warnMsg}`, "warning");
+                if (allowVoice && typeof audio !== 'undefined' && audio.speak) audio.speak(warnMsg);
+                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(`⚠️ ${warnMsg}`, "warning");
                 return false;
             }
 
@@ -3079,17 +3104,38 @@
                     if (midiBus) chosenBusId = midiBus;
                 }
 
-                // Şoför yorgunsa otomatik enerji ikramı uygula (bütçe varsa)
-                if (driver.energy < 25 && typeof Game !== 'undefined' && Game.playerBudget >= 120) {
-                    driver.energy = 100;
-                    Game.playerBudget -= 120;
+                // Şoför yorgunsa otomatik enerji ikramı uygula (önce şirket kasası, yoksa kişisel bütçe)
+                let walletChanged = false;
+                if (driver.energy < 25) {
+                    if ((this.data.companyTreasury || 0) >= 120) {
+                        driver.energy = 100;
+                        this.data.companyTreasury -= 120;
+                        this.recordTransaction('expense', 'catering', `Otomatik Kaptan Enerji İkramı (${driver.name})`, 120);
+                    } else if (typeof Game !== 'undefined' && Game.playerBudget >= 120) {
+                        driver.energy = 100;
+                        Game.playerBudget -= 120;
+                        walletChanged = true;
+                    }
                 }
 
                 // Kondisyon düşükse ve bütçe varsa hızlı tamir et
                 const busCond = this.getBusCondition(chosenBusId);
-                if (busCond < 40 && typeof Game !== 'undefined' && Game.playerBudget >= 300) {
-                    this.data.busConditions[chosenBusId] = 100;
-                    Game.playerBudget -= 300;
+                if (busCond < 40) {
+                    if ((this.data.companyTreasury || 0) >= 300) {
+                        this.data.busConditions[chosenBusId] = 100;
+                        this.data.companyTreasury -= 300;
+                        this.recordTransaction('expense', 'maintenance', `Otomatik Sefer Öncesi Hızlı Bakım (${chosenBusId})`, 300);
+                    } else if (typeof Game !== 'undefined' && Game.playerBudget >= 300) {
+                        this.data.busConditions[chosenBusId] = 100;
+                        Game.playerBudget -= 300;
+                        walletChanged = true;
+                    }
+                }
+                if (walletChanged && typeof Game !== 'undefined') {
+                    if (typeof Game.saveData === 'function') Game.saveData();
+                    if (typeof UI !== 'undefined' && typeof UI.updatePlayerStats === 'function') {
+                        UI.updatePlayerStats(Game.licenseLevel, Game.completedTasks, Game.playerBudget, typeof Game.getLicenseTitle === 'function' ? Game.getLicenseTitle() : 'Kaptan');
+                    }
                 }
 
                 // Sefere çıkart ve yalnızca gerçekten sefere çıktıysa say
@@ -3120,6 +3166,14 @@
         // Arka Plan Canlı Sefer Simülasyonu
         tickSimulation: function (deltaSec) {
             if (!this.data.hiredDrivers || this.data.hiredDrivers.length === 0) return;
+            if (typeof document !== 'undefined') {
+                const splashEl = document.getElementById('splash-screen');
+                const loginEl = document.getElementById('login-screen');
+                if ((splashEl && !splashEl.classList.contains('hidden') && splashEl.style.display !== 'none')
+                    || (loginEl && !loginEl.classList.contains('hidden') && loginEl.style.display !== 'none')) {
+                    return;
+                }
+            }
 
             let stateChanged = false;
 
@@ -3189,9 +3243,9 @@
                         driver.status = 'idle';
                         stateChanged = true;
 
-                        // Otomatik sefer modu aktifse hemen tekrar yola çıkart
+                        // Otomatik sefer modu aktifse hemen tekrar yola çıkart (arka plan bayrağıyla)
                         if (driver.autoDispatch && driver.assignedRouteId) {
-                            this.dispatchDriver(driver.id, driver.assignedRouteId, driver.assignedBusId);
+                            this.dispatchDriver(driver.id, driver.assignedRouteId, driver.assignedBusId, true);
                         }
                     }
                 }
@@ -3428,11 +3482,11 @@
             this.checkCompanyLevelUp();
             this.saveData();
 
-            // Kutlama ve Telsiz Anonsları
+            // Kutlama ve Telsiz Anonsları (Sürüş esnasında ekran okuyucuyu bölmemek için sesli okuma yalnızca şirket paneli açıkken yapılır)
             if (hasLeveledUp) {
                 if (typeof audio !== 'undefined' && audio.playSuccess) audio.playSuccess();
                 const levelMsg = `🎖️ RÜTBE TERFİSİ! ${driver.name} '${driver.rankBadge} ${driver.rankTitle}' unvanına yükseldi! Sefer hasılatı ve hızı arttı!`;
-                if (typeof audio !== 'undefined' && audio.speak) audio.speak(levelMsg);
+                if (this.isCompanyModalOpen() && typeof audio !== 'undefined' && audio.speak) audio.speak(levelMsg);
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(levelMsg, "success");
                 this.addRadioLog(driver.name, driver.avatar, `Yılların emeğiyle ${driver.rankTitle} rütbesine terfi ettim! Var olun kaptanlarım!`, "success");
             } else {
@@ -3621,6 +3675,8 @@
         },
 
         playCashChime: function () {
+            const volScale = this.getSynthVolScale();
+            if (volScale <= 0.01) return;
             const ctx = this.getAudioCtx();
             if (!ctx) return;
             try {
@@ -3635,7 +3691,7 @@
                     osc.type = 'triangle';
                     osc.frequency.setValueAtTime(freq, t);
                     gain.gain.setValueAtTime(0.001, t);
-                    gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
+                    gain.gain.linearRampToValueAtTime(0.28 * volScale, t + 0.015);
                     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
                     osc.connect(gain);
                     gain.connect(ctx.destination);
@@ -3646,6 +3702,8 @@
         },
 
         playRadioBeep: function () {
+            const volScale = this.getSynthVolScale();
+            if (volScale <= 0.01) return;
             const ctx = this.getAudioCtx();
             if (!ctx) return;
             try {
@@ -3657,7 +3715,7 @@
                 osc.frequency.setValueAtTime(1760, now); // A6 radio burst
                 osc.frequency.setValueAtTime(2200, now + 0.04);
                 gain.gain.setValueAtTime(0.001, now);
-                gain.gain.linearRampToValueAtTime(0.18, now + 0.01);
+                gain.gain.linearRampToValueAtTime(0.18 * volScale, now + 0.01);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
@@ -3743,6 +3801,8 @@
         },
 
         playAiDispatchSound: function () {
+            const volScale = this.getSynthVolScale();
+            if (volScale <= 0.01) return;
             const ctx = this.getAudioCtx();
             if (!ctx) return;
             try {
@@ -3757,7 +3817,7 @@
                     osc.type = 'sine';
                     osc.frequency.setValueAtTime(freq, t);
                     gain.gain.setValueAtTime(0.001, t);
-                    gain.gain.linearRampToValueAtTime(0.3, t + 0.01);
+                    gain.gain.linearRampToValueAtTime(0.3 * volScale, t + 0.01);
                     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
                     osc.connect(gain);
                     gain.connect(ctx.destination);
@@ -4556,8 +4616,13 @@
             });
         },
 
-        // Tüm Paneli Render Et
+        // Tüm Paneli Render Et (Yalnızca şirket ekranı açıkken çizim yapar ve ekran okuyucu odağını korur!)
         renderAll: function () {
+            if (!this.isCompanyModalOpen()) return;
+            const prevFocusId = (typeof document !== 'undefined' && document.activeElement && document.activeElement.id)
+                ? document.activeElement.id
+                : null;
+
             this.renderCompanyOverview();
             this.renderHiredDrivers();
             this.renderDriverMarket();
@@ -4569,6 +4634,16 @@
             this.renderFinances();
             this.renderCatering();
             this.renderCorporateWork();
+
+            if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+            }
+            if (prevFocusId) {
+                const restored = document.getElementById(prevFocusId);
+                if (restored && typeof restored.focus === 'function') {
+                    try { restored.focus(); } catch (e) {}
+                }
+            }
         },
 
         renderCompanyOverview: function () {

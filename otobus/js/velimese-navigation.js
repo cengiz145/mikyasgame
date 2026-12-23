@@ -810,8 +810,8 @@ const VelimeseNavigasyon = {
 ],
 
     normalizeText: function(text) {
-        if (!text) return '';
-        return text
+        if (text === null || text === undefined || text === '') return '';
+        return String(text)
             .replace(/İ/g, 'i')
             .replace(/I/g, 'i')
             .replace(/ı/g, 'i')
@@ -1120,12 +1120,12 @@ const VelimeseNavigasyon = {
         if (typeof routesData !== 'undefined') {
             routesData[routeId] = route;
         }
-        if (typeof sehirRotalari !== 'undefined' && sehirRotalari["Tekirdağ"] && Array.isArray(sehirRotalari["Tekirdağ"].routes)) {
-            const existingIdx = sehirRotalari["Tekirdağ"].routes.findIndex(r => r && r.id === routeId);
-            if (existingIdx >= 0) {
-                sehirRotalari["Tekirdağ"].routes[existingIdx] = route;
-            } else {
-                sehirRotalari["Tekirdağ"].routes.push(route);
+        if (typeof sehirRotalari !== 'undefined' && sehirRotalari["Tekirdağ"]) {
+            if (!Array.isArray(sehirRotalari["Tekirdağ"].routes)) {
+                sehirRotalari["Tekirdağ"].routes = [];
+            }
+            if (!sehirRotalari["Tekirdağ"].routes.includes(routeId)) {
+                sehirRotalari["Tekirdağ"].routes.push(routeId);
             }
         }
 
@@ -1148,12 +1148,15 @@ const VelimeseNavigasyon = {
         }
 
         if (typeof Game !== 'undefined' && typeof Game.startRoute === 'function') {
+            const prevCity = Game.currentCity;
             const prevDistrict = Game.activeDistrict;
             const prevLocked = Game.isVelimeseLocked;
+            Game.currentCity = "Tekirdağ";
             Game.activeDistrict = "Velimeşe";
             Game.isVelimeseLocked = true;
             const started = Game.startRoute(res.route.id);
             if (started === false) {
+                Game.currentCity = prevCity;
                 Game.activeDistrict = prevDistrict;
                 Game.isVelimeseLocked = prevLocked;
                 return false;

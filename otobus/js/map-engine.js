@@ -87,6 +87,8 @@ const MapEngine = {
     // Web Audio Synthesized Bip Sinyali (0 KB RAM, dosya yükleme yok)
     playApproachingBeep: function() {
         if (typeof audio !== 'undefined' && audio.ctx && !audio.isMuted) {
+            const volScale = (typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+            if (volScale <= 0.01) return;
             try {
                 const ctx = audio.ctx;
                 if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -99,7 +101,7 @@ const MapEngine = {
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(1046.5, now); // C6 berrak yaklaşma tonu
                 gain.gain.setValueAtTime(0.001, now);
-                gain.gain.linearRampToValueAtTime(0.35, now + 0.01);
+                gain.gain.linearRampToValueAtTime(Math.max(0.002, 0.35 * volScale), now + 0.01);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
                 osc.connect(gain);

@@ -159,10 +159,20 @@
             console.log("[TurkeyAtlas] 81 İl Coğrafya Atlası ve Izgara Motoru hazır.");
         },
 
+        _getAdminInfo: function(cityName) {
+            if (typeof window === 'undefined' || !window.TurkeyAdminData || !cityName) return null;
+            if (window.TurkeyAdminData[cityName]) return window.TurkeyAdminData[cityName];
+            const targetAsc = normAscii(cityName);
+            const matchedKey = Object.keys(window.TurkeyAdminData).find(k => normAscii(k) === targetAsc);
+            return matchedKey ? window.TurkeyAdminData[matchedKey] : null;
+        },
+
         // Web Audio Synthesizer (3D Stereo Panning & Yön Geri Bildirimi)
         playSpatialTone: function(x, y, isBorder) {
             try {
                 if (typeof audio !== 'undefined' && audio.isMuted) return;
+                const volScale = (typeof audio !== 'undefined' && typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+                if (volScale <= 0.01) return;
                 const AudioContext = window.AudioContext || window.webkitAudioContext;
                 if (!AudioContext) return;
                 if (!this.audioCtx) this.audioCtx = new AudioContext();
@@ -185,8 +195,8 @@
                     osc.type = 'triangle';
                     osc.frequency.setValueAtTime(140, ctx.currentTime);
                     osc.frequency.exponentialRampToValueAtTime(70, ctx.currentTime + 0.25);
-                    gain.gain.setValueAtTime(0.25, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+                    gain.gain.setValueAtTime(Math.max(0.002, 0.25 * volScale), ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
                 } else {
                     // Şehir Zili (Kuzey yüksek perde, Güney bas perde)
                     const baseFreq = 520 - (y * 35); // 275Hz - 520Hz
@@ -195,7 +205,7 @@
                     osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, ctx.currentTime + 0.08);
                     osc.frequency.exponentialRampToValueAtTime(baseFreq, ctx.currentTime + 0.2);
 
-                    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                    gain.gain.setValueAtTime(Math.max(0.002, 0.18 * volScale), ctx.currentTime);
                     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
                 }
 
@@ -355,7 +365,7 @@
             const c = this.provinces[this.currentCity];
             if (!c) return;
 
-            const adminInfo = (typeof window.TurkeyAdminData !== 'undefined' && window.TurkeyAdminData[this.currentCity]) ? window.TurkeyAdminData[this.currentCity] : null;
+            const adminInfo = this._getAdminInfo(this.currentCity);
             const distCount = adminInfo && adminInfo.districts ? Object.keys(adminInfo.districts).length : (c.districts ? c.districts.length : 1);
             const neighborsStr = c.neighbors && c.neighbors.length ? c.neighbors.join(", ") : "Bölgesel komşular";
 
@@ -409,7 +419,7 @@
         // İlçeler Modunu Aç (Enter Tuşu)
         openDistricts: function() {
             const cityName = this.currentCity;
-            const adminInfo = (typeof window.TurkeyAdminData !== 'undefined' && window.TurkeyAdminData[cityName]) ? window.TurkeyAdminData[cityName] : null;
+            const adminInfo = this._getAdminInfo(cityName);
 
             let distNames = [];
             if (adminInfo && adminInfo.districts) {
@@ -442,7 +452,7 @@
 
             const curDist = this.districtsList[this.selectedDistrictIndex];
             const cityName = this.currentCity;
-            const adminInfo = (typeof window.TurkeyAdminData !== 'undefined' && window.TurkeyAdminData[cityName]) ? window.TurkeyAdminData[cityName] : null;
+            const adminInfo = this._getAdminInfo(cityName);
             const stopsCount = (adminInfo && adminInfo.districts && adminInfo.districts[curDist]) ? adminInfo.districts[curDist].length : 6;
 
             const speech = `${this.selectedDistrictIndex + 1}. İlçe: ${curDist}. ${cityName} iline bağlıdır. ${stopsCount} önemli durak ve mahalle hattı bulunmaktadır.`;
@@ -534,7 +544,7 @@
             const c = this.provinces[this.currentCity];
             if (!c) return;
 
-            const adminInfo = (typeof window.TurkeyAdminData !== 'undefined' && window.TurkeyAdminData[this.currentCity]) ? window.TurkeyAdminData[this.currentCity] : null;
+            const adminInfo = this._getAdminInfo(this.currentCity);
             const distCount = adminInfo && adminInfo.districts ? Object.keys(adminInfo.districts).length : (c.districts ? c.districts.length : 1);
 
             if (this.currentMode === 'districts') {
@@ -546,7 +556,7 @@
                     const color = isSel ? '#38bdf8' : '#e2e8f0';
                     const icon = isSel ? '👉' : '📍';
                     return `
-                        <div class="atlas-district-card nav-item" style="background: ${bg}; border: ${border}; color: ${color}; padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;" onclick="TurkeyAtlas.selectedDistrictIndex = ${idx}; TurkeyAtlas.render(); TurkeyAtlas.navigateDistricts('stay');">
+                        <div class="atlas-district-card nav-item" tabindex="0" role="button" style="background: ${bg}; border: ${border}; color: ${color}; padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;" onclick="TurkeyAtlas.selectedDistrictIndex = ${idx}; TurkeyAtlas.render(); TurkeyAtlas.navigateDistricts('stay');">
                             <div>
                                 <span style="margin-right: 8px;">${icon}</span>
                                 <strong>${idx + 1}. ${dName}</strong>
@@ -630,11 +640,13 @@
             }
         },
 
-        // Klavye Olaylarını Bağla
+        // Klavye Olaylarını Bağla (Capture phase ile ui.js yön/kısayol çakışmalarını önler)
         bindEvents: function() {
             window.addEventListener("keydown", (e) => {
                 const scr = document.getElementById("atlas-screen");
                 if (!scr || scr.classList.contains("hidden")) return;
+                const anyOpenModal = document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)');
+                if (anyOpenModal) return;
 
                 const targetTag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
                 if (targetTag === "INPUT" || targetTag === "TEXTAREA" || targetTag === "SELECT") return;
@@ -644,23 +656,30 @@
 
                 if (k === "ArrowUp") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.move("up");
                 } else if (k === "ArrowDown") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.move("down");
                 } else if (k === "ArrowLeft") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.move("left");
                 } else if (k === "ArrowRight") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.move("right");
                 } else if (k === "Enter") {
-                    e.preventDefault();
+                    if (targetTag === "BUTTON") return; // Odaklanmış butonun kendi tıklamasını ezme
                     if (TurkeyAtlas.currentMode === "provinces") {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
                         TurkeyAtlas.openDistricts();
                     }
                 } else if (k === "Escape" || k === "Backspace") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     if (TurkeyAtlas.currentMode === "districts") {
                         TurkeyAtlas.backToProvinces();
                     } else {
@@ -668,15 +687,18 @@
                     }
                 } else if (k.toLowerCase() === "k") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.speakNeighborsDetail();
                 } else if (k.toLowerCase() === "r") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.speakRoutesDetail();
                 } else if (k.toLowerCase() === "f" || k.toLowerCase() === "a") {
                     e.preventDefault();
+                    e.stopImmediatePropagation();
                     TurkeyAtlas.openSearch();
                 }
-            });
+            }, true);
         }
     };
 

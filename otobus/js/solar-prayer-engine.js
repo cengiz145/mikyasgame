@@ -42,6 +42,7 @@
         "Giresun": { lat: 40.91, lon: 38.38, alt: 28 },
         "Gümüşhane": { lat: 40.46, lon: 39.47, alt: 1153 },
         "Hakkari": { lat: 37.58, lon: 43.74, alt: 1720 },
+        "Hakkâri": { lat: 37.58, lon: 43.74, alt: 1720 },
         "Hatay": { lat: 36.20, lon: 36.16, alt: 85 },
         "Isparta": { lat: 37.76, lon: 30.55, alt: 1035 },
         "Mersin": { lat: 36.80, lon: 34.63, alt: 18 },
@@ -188,7 +189,8 @@
 
             this.fetchingByCity[city] = true;
             this.lastFetchAttemptByCity[city] = nowMs;
-            const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=Turkey&method=13`;
+            const apiCity = city.replace(/â/g, 'a').replace(/Â/g, 'A');
+            const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(apiCity)}&country=Turkey&method=13`;
             const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
             const timeoutId = controller ? setTimeout(() => {
                 try { controller.abort(); } catch (e) {}

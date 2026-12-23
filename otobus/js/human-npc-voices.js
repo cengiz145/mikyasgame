@@ -556,6 +556,19 @@
             }
         },
 
+        _later: function (fn, delayMs) {
+            if (!this._stuntTimers) this._stuntTimers = [];
+            const tid = setTimeout(() => {
+                if (Array.isArray(this._stuntTimers)) {
+                    const idx = this._stuntTimers.indexOf(tid);
+                    if (idx !== -1) this._stuntTimers.splice(idx, 1);
+                }
+                fn();
+            }, delayMs);
+            this._stuntTimers.push(tid);
+            return tid;
+        },
+
         stopTimersOnly: function () {
             this._demoForceOcclusion = null;
             this.stopStreetFight();
@@ -564,6 +577,10 @@
             }
             if (typeof this.stopPolicePursuit === 'function') {
                 this.stopPolicePursuit();
+            }
+            if (this._noBalanceAskTimer) {
+                clearTimeout(this._noBalanceAskTimer);
+                this._noBalanceAskTimer = null;
             }
             if (this._footstepTimers && Array.isArray(this._footstepTimers)) {
                 this._footstepTimers.forEach(t => clearTimeout(t));
@@ -717,7 +734,7 @@
                 }
                 if (priority === 2 && !opts.alreadyDelayedForAnons && now < (this.announcementBusyUntil || 0)) {
                     const waitMs = Math.min(2800, Math.max(350, Math.round(this.announcementBusyUntil - now + 180)));
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(filename, Object.assign({}, opts, { alreadyDelayedForAnons: true }));
                     }, waitMs);
                     return null;
@@ -756,7 +773,7 @@
             if (h) {
                 const sid = h.play();
                 h.volume(vol, sid);
-                if (typeof h.stereo === 'function' && pan !== 0) {
+                if (typeof h.stereo === 'function') {
                     h.stereo(pan, sid);
                 }
                 // Akustik Cam & Kapı Yalıtım Filtresi + 3B Arka Koltuk / Körüklü Mesafe Derinlik Filtresi!
@@ -938,7 +955,7 @@
             }
             const chosen = this.pickRandom(pool);
 
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan,
                     volume: 1.0,
@@ -952,7 +969,7 @@
                         // Ağır darbede kabin içinden korku çığlığı + şoföre şiddetli öfke patlaması + acil merkez telsizi
                         if (passengersOnBoard > 0 && damageAmount >= 15) {
                             const rageItem = this.pickRandom(CLIPS.crashRage);
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip(CLIPS.sfxUproar, { pan: 0, volume: 0.55, backgroundSfx: true, force: forceTest });
                                 this.playClip(rageItem.file, {
                                     pan: -0.15,
@@ -965,12 +982,12 @@
                             }, 220);
                         } else if (passengersOnBoard > 0) {
                             const panicFile = this.pickRandom(CLIPS.cabinPanic);
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip(panicFile, { pan: 0, volume: 0.92, force: forceTest });
                             }, 220);
                         }
                         if (damageAmount >= 30 && !forceTest) {
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playEmergencyDispatchCrash();
                             }, 4600);
                         }
@@ -980,7 +997,7 @@
                                 const nowCh = performance.now();
                                 if (!this._lastPoliceChaseTime || (nowCh - this._lastPoliceChaseTime > 95000)) {
                                     this._majorTrafficOffenses = 0;
-                                    setTimeout(() => {
+                                    this._later(() => {
                                         const gCur = this.getGameObj();
                                         if (gCur && gCur.isDriving && gCur.speed > 18) {
                                             this.startPolicePursuit('hit_and_run', false);
@@ -1001,7 +1018,7 @@
             if (typeof audio !== 'undefined' && typeof audio.playRadioSquelch === 'function') {
                 audio.playRadioSquelch(true);
             }
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(CLIPS.dispatchCrash, {
                     pan: -0.2,
                     volume: 0.95,
@@ -1026,7 +1043,7 @@
             const pan = side === 'left' ? -0.82 : 0.82;
             this.playClip(CLIPS.sfxHorn, { pan, volume: 0.72, isExterior: true, backgroundSfx: true });
             const chosen = this.pickRandom(CLIPS.nearMiss);
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan,
                     volume: 0.92,
@@ -1052,7 +1069,7 @@
             const curSpeed = (g && typeof g.speed === 'number') ? g.speed : 30;
             this.playClip(CLIPS.sfxHorn, { pan: 0.65, volume: 0.78, isExterior: true, backgroundSfx: true });
             const chosen = this.pickRandom(CLIPS.redLight);
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan: 0.55,
                     volume: 0.98,
@@ -1068,7 +1085,7 @@
             const nowCh = performance.now();
             if ((curSpeed >= 48 || this._majorTrafficOffenses >= 2) && (!this._lastPoliceChaseTime || (nowCh - this._lastPoliceChaseTime > 90000))) {
                 this._majorTrafficOffenses = 0;
-                setTimeout(() => {
+                this._later(() => {
                     const gNow = this.getGameObj();
                     if (gNow && gNow.isDriving && !(this.activePoliceChase && this.activePoliceChase.active)) {
                         this.startPolicePursuit('red_light', false);
@@ -1100,7 +1117,7 @@
                     this.playClip(CLIPS.sfxBabyCry, { pan: 0.35, volume: 0.62, backgroundSfx: true });
                 }
                 if (this.angerLevel >= 7) {
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(CLIPS.sfxEmergencyValve, { pan: -0.45, volume: 0.82, backgroundSfx: true });
                     }, 900);
                 }
@@ -1121,7 +1138,7 @@
                     }
                 }
 
-                setTimeout(() => {
+                this._later(() => {
                     this.playClip(b1.file, {
                         pan: -0.60,
                         volume: 1.0,
@@ -1135,7 +1152,7 @@
 
                 // Otobüste gerçekten en az 2 yolcu varsa 2. yolcu sağ kulaklıktan üst üste binerek bağırır!
                 if ((passengersOnBoard || 0) >= 2 && b2.file !== b1.file) {
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(b2.file, {
                             pan: 0.60,
                             volume: 0.96,
@@ -1168,7 +1185,7 @@
                         UI.updatePlayerStats(gRiot1.licenseLevel, gRiot1.completedTasks, gRiot1.playerBudget, typeof gRiot1.getLicenseTitle === 'function' ? gRiot1.getLicenseTitle() : 'Kaptan');
                     }
                 }
-                setTimeout(() => {
+                this._later(() => {
                     this.playClip(riot.file, {
                         pan: -0.35,
                         volume: 1.0,
@@ -1215,7 +1232,7 @@
                 this.adjustCityReputation(-4);
                 if (this.inspector) this.inspector.roughCount = (this.inspector.roughCount || 0) + 1;
             }
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan: randomCabinPan,
                     volume: this.angerLevel >= 4 ? 0.98 : 0.94,
@@ -1235,7 +1252,7 @@
                                 { file: 'ally_defend_f2.mp3', label: 'Seni Savunan Yolcu: "Ay ne anlayışsız insanlarsınız ya! Önüne araba kırmıştır belki, hemen ne yükleniyorsunuz şoföre!"' }
                             ];
                             const defender = this.pickSmart(allies, { passengersOnBoard });
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip(defender.file, {
                                     pan: 0.55,
                                     volume: 0.95,
@@ -1257,7 +1274,7 @@
             this.angerLevel = Math.min(8, (this.angerLevel || 0) + 1);
             const chosen = this.pickSmart(CLIPS.rearDoorRage);
             this.playClip(CLIPS.sfxDoorBang, { pan: -0.55, volume: 0.88, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan: -0.5,
                     volume: 0.98,
@@ -1343,7 +1360,7 @@
                         { file: 'rep_bad_m1.mp3', label: 'Duraktaki Yolcu Seni Tanıdı: "Eyvah eyvah! Yine geçen sefer milleti haşat eden o kasap şoföre denk geldik, sıkı tutunun demirlere!"' },
                         { file: 'rep_bad_f1.mp3', role: 'yasli', label: 'Teyze Seni Tanıdı: "Ayy bu geçen günkü deli süren otobüs değil mi?! İnşallah bugün sağ salim ineriz!"' }
                     ]);
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(badRep.file, {
                             pan: 0.35,
                             volume: 0.94,
@@ -1361,7 +1378,7 @@
                         { file: 'rep_good_m1.mp3', role: 'yasli', label: 'Yolcu Seni Tanıdı: "Ooo maşallah, hattın en usta şoförüne denk geldik bugün! Rahat rahat gideriz artık!"' },
                         { file: 'rep_good_f1.mp3', label: 'Yolcu Seni Tanıdı: "Ne güzel ya, şehrin en temiz ve sarsmadan süren otobüsü bu, iyi yolculuklar!"' }
                     ]);
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(goodRep.file, {
                             pan: 0.35,
                             volume: 0.92,
@@ -1377,7 +1394,7 @@
             if (isStanding && this.greetingsAtCurrentStop === 0) {
                 this.greetingsAtCurrentStop++;
                 const standFile = Array.isArray(CLIPS.standing) ? this.pickSmart(CLIPS.standing) : CLIPS.standing;
-                setTimeout(() => this.playClip(standFile, { pan: 0.25, volume: 0.88, priority: 2 }), 420);
+                this._later(() => this.playClip(standFile, { pan: 0.25, volume: 0.88, priority: 2 }), 420);
                 return;
             }
             if (this.greetingsAtCurrentStop >= 1 || Math.random() > 0.72) return;
@@ -1390,7 +1407,7 @@
                 else if (modMins >= 1050 || modMins < 240) baseList.push(CLIPS.greetEvening);
             }
             const file = this.pickSmart(baseList, { clockMinutes });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(file, { pan: 0.35, volume: 0.88, priority: 2 });
             }, 460);
         },
@@ -1401,7 +1418,7 @@
             this.fullStopWarnedIndex = stopIndex;
             const respected = this.isDriverRespected();
             const fName = respected ? 'bus_full_left_01.mp3' : 'rude_bus_full.mp3';
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(fName, {
                     pan: 0.65,
                     volume: 0.95,
@@ -1431,7 +1448,7 @@
                 const lbl = useHeavyCurse
                     ? 'İnen Huysuz Yolcu: "Hay senin süreceğin arabanın tekerine tüküreyim be! İnene kadar canımız çıktı, bir daha tövbeler olsun binmem!!"'
                     : CLIPS.alightAngry.label;
-                setTimeout(() => {
+                this._later(() => {
                     this.playClip(fName, {
                         pan: -0.45,
                         volume: 0.95,
@@ -1446,7 +1463,7 @@
 
             if (Math.random() > 0.78) return false;
             const chosen = this.pickSmart(CLIPS.alightThanks);
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan: -0.45,
                     volume: 0.90,
@@ -1461,7 +1478,7 @@
 
         getSmartBellDistance: function (upcomingStopIndex) {
             if (!Array.isArray(this.simulatedPassengers) || this.simulatedPassengers.length === 0) return 220;
-            const due = this.simulatedPassengers.filter(ag => ag.targetStopIndex === upcomingStopIndex);
+            const due = this.simulatedPassengers.filter(ag => ag.targetStopIndex <= upcomingStopIndex);
             if (due.length === 0) return 210;
             if (due.some(ag => ag.temperament === 'impatient')) return 255; // Sabırsız yolcu erkenden zile asılır!
             if (due.every(ag => ag.role === 'ogrenci')) return 120; // Kulaklıklı dalgın öğrenci durağa yaklaşırken son anda basar!
@@ -1473,7 +1490,7 @@
             const g = this.getGameObj();
             const curStopIdx = g ? (g.currentStopIndex || 0) : 0;
             const dueAgent = (Array.isArray(this.simulatedPassengers) && this.simulatedPassengers.length > 0)
-                ? (this.simulatedPassengers.find(ag => ag.targetStopIndex === curStopIdx) || this.simulatedPassengers[0])
+                ? (this.simulatedPassengers.find(ag => ag.targetStopIndex <= curStopIdx) || this.simulatedPassengers[0])
                 : null;
             const respected = this.isDriverRespected() && (!dueAgent || (dueAgent.stress || 0) < 35);
             let chosen;
@@ -1486,7 +1503,7 @@
             }
             const pan = dueAgent ? dueAgent.seatPan : Number(((Math.random() - 0.5) * 0.6).toFixed(2));
             const seatRow = dueAgent ? dueAgent.seatRow : 'mid';
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(chosen.file, {
                     pan,
                     seatRow,
@@ -1539,8 +1556,9 @@
             const g = this.getGameObj();
             if ((waitingCount || 0) <= 0 && !(deltaMinutes <= -2.2 && g && (g.passengersOnBoard || 0) > 0)) return false;
             if (deltaMinutes >= 7.0) {
-                setTimeout(() => {
-                    if (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing()) return;
+                this._later(() => {
+                    const gLive = this.getGameObj();
+                    if ((gLive && gLive.isDriving) || (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing())) return;
                     this.playClip('late_rage_f1.mp3', {
                         pan: 0.45,
                         volume: 0.96,
@@ -1552,8 +1570,9 @@
                 }, 3100);
                 return true;
             } else if (deltaMinutes >= 4.0) {
-                setTimeout(() => {
-                    if (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing()) return;
+                this._later(() => {
+                    const gLive = this.getGameObj();
+                    if ((gLive && gLive.isDriving) || (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing())) return;
                     this.playClip('rude_late_f1.mp3', {
                         pan: 0.45,
                         volume: 0.96,
@@ -1565,7 +1584,7 @@
                 }, 3100);
                 return true;
             } else if (deltaMinutes <= -2.2 && this.inspector && (this.inspector.roughCount || 0) >= 2 && g && (g.passengersOnBoard || 0) > 0) {
-                setTimeout(() => {
+                this._later(() => {
                     if (this.isPlayingNow()) return;
                     this.playClip('smart_early_reckless.mp3', {
                         pan: -0.35,
@@ -1580,8 +1599,9 @@
             } else if (Math.abs(deltaMinutes) <= 1.0 && (waitingCount || 0) > 0) {
                 this._ontimeCount = (this._ontimeCount || 0) + 1;
                 if (this._ontimeCount % 3 === 1) {
-                    setTimeout(() => {
-                        if (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing()) return;
+                    this._later(() => {
+                        const gLive = this.getGameObj();
+                        if ((gLive && gLive.isDriving) || (this.activeHowl && this.activeHowl.playing && this.activeHowl.playing())) return;
                         this.playClip('ontime_praise_01.mp3', {
                             pan: 0.4,
                             volume: 0.90,
@@ -1629,7 +1649,7 @@
                 this.activeStreetFight.hornSnapped = true;
                 const sf = this.activeStreetFight;
                 const snapPan = sf.sideSign * 0.85;
-                setTimeout(() => {
+                this._later(() => {
                     const hSnap = this.getHowl('street_fight_horn_snap.mp3');
                     if (hSnap) {
                         const sid = hSnap.play();
@@ -1665,7 +1685,7 @@
                 this._hornTimes = [];
                 this._lastHornScoldTime = now;
                 const chosen = this.pickRandom(CLIPS.hornSpam);
-                setTimeout(() => {
+                this._later(() => {
                     this.playClip(chosen.file, {
                         pan: -0.2,
                         volume: 0.94,
@@ -1684,7 +1704,7 @@
             const now = performance.now();
             if (this._lastLowAirVoice && (now - this._lastLowAirVoice < 35000)) return false;
             this._lastLowAirVoice = now;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('low_air_panic_m1.mp3', {
                     pan: -0.3,
                     volume: 0.94,
@@ -1701,7 +1721,7 @@
             const now = performance.now();
             if (this._lastThunderVoice && (now - this._lastThunderVoice < 75000)) return false;
             this._lastThunderVoice = now;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('weather_thunder_01.mp3', {
                     pan: 0.25,
                     volume: 0.90,
@@ -1720,7 +1740,7 @@
             const now = performance.now();
             if (this._lastWindowDraftVoice && (now - this._lastWindowDraftVoice < 45000)) return false;
             this._lastWindowDraftVoice = now;
-            setTimeout(() => {
+            this._later(() => {
                 if (typeof audio !== 'undefined' && audio.isWindowOpen) {
                     this.playClip('window_draft_01.mp3', {
                         pan: -0.35,
@@ -1739,7 +1759,7 @@
             const useRudeTea = !this.isDriverRespected();
             const hasKidWithParent = !!(this.roster && this.roster.hasKid && (passengersOnBoard || 0) >= 2);
             if (!useRudeTea && !hasKidWithParent) return false;
-            setTimeout(() => {
+            this._later(() => {
                 const gCur = this.getGameObj();
                 if (gCur && (gCur.passengersOnBoard || 0) <= 0) return;
                 if (useRudeTea) {
@@ -1752,7 +1772,7 @@
                         toastType: 'warning',
                         onend: () => {
                             if ((this.roster && this.roster.ogrenci > 0) || (passengersOnBoard || 0) >= 6) {
-                                setTimeout(() => {
+                                this._later(() => {
                                     this.playClip('micro_students_giggle.mp3', {
                                         pan: 0.48,
                                         volume: 0.86,
@@ -1797,7 +1817,7 @@
             this.allyPoints = (this.allyPoints || 0) + 1;
             this.adjustCityReputation(10);
             if (this.inspector) this.inspector.kindness = (this.inspector.kindness || 0) + 1;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(CLIPS.runnerBoarded, {
                     pan: 0.3,
                     volume: 0.95,
@@ -1821,7 +1841,14 @@
 
         onInsufficientBalanceAsk: function () {
             if (!this.canSpeakInCabin()) return false;
-            setTimeout(() => {
+            if (this._noBalanceAskTimer) {
+                clearTimeout(this._noBalanceAskTimer);
+                this._noBalanceAskTimer = null;
+            }
+            this._noBalanceAskTimer = this._later(() => {
+                this._noBalanceAskTimer = null;
+                const g = this.getGameObj();
+                if (g && (!g.activePassengerEvent || g.activePassengerEvent.type !== 'insufficient_balance')) return;
                 this.playClip(CLIPS.studentNoBalance, {
                     pan: 0.35,
                     volume: 0.96,
@@ -1834,6 +1861,10 @@
 
         onInsufficientBalanceResolved: function (allowed) {
             if (!this.canSpeakInCabin()) return false;
+            if (this._noBalanceAskTimer) {
+                clearTimeout(this._noBalanceAskTimer);
+                this._noBalanceAskTimer = null;
+            }
             if (allowed) {
                 this.angerLevel = Math.max(0, (this.angerLevel || 0) - 1);
                 this.allyPoints = (this.allyPoints || 0) + 1;
@@ -1867,7 +1898,7 @@
             this.allyPoints = (this.allyPoints || 0) + 1;
             this.adjustCityReputation(8);
             if (this.inspector) this.inspector.kindness = (this.inspector.kindness || 0) + 1;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(CLIPS.rampThank, {
                     pan: 0.35,
                     volume: 0.95,
@@ -1885,7 +1916,7 @@
             if (typeof audio !== 'undefined' && typeof audio.playRadioSquelch === 'function') {
                 audio.playRadioSquelch(true);
             }
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(file, {
                     pan: -0.25,
                     volume: 0.95,
@@ -2295,7 +2326,7 @@
                 interrupt: true,
                 nvdaText: 'Limon kolonyası ikram edildi. Yolcu: ' + reply.text,
                 onend: () => {
-                    setTimeout(() => {
+                    this._later(() => {
                         this.playClip(reply.file, { pan: -0.25, volume: 0.95, force });
                     }, 220);
                 }
@@ -2338,7 +2369,7 @@
         playFuelFilled: function (liters, pct) {
             if (!this.isEnabled()) return false;
             this.playClip('sfx_fuel_nozzle.mp3', { pan: -0.45, volume: 0.75, force: true, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('fuel_filled.mp3', {
                     pan: -0.4,
                     volume: 0.95,
@@ -2389,7 +2420,7 @@
 
         playTeaServed: function () {
             if (!this.isEnabled()) return false;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('tea_served.mp3', {
                     pan: 0.25,
                     volume: 0.94,
@@ -2403,7 +2434,7 @@
 
         playFoodServed: function (foodName) {
             if (!this.isEnabled()) return false;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('food_served.mp3', {
                     pan: 0.2,
                     volume: 0.94,
@@ -2417,7 +2448,7 @@
 
         playWashBoyDone: function () {
             if (!this.isEnabled()) return false;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('wash_boy_done.mp3', {
                     pan: 0.3,
                     volume: 0.95,
@@ -2454,13 +2485,14 @@
             return true;
         },
 
-        onRearEndHit: function () {
+        onRearEndHit: function (damageSummaryText) {
             if (!this.canSpeakInCabin()) return false;
+            const summaryPrefix = damageSummaryText ? (damageSummaryText + ' ') : 'Arkadan çarptılar! Egzoz hasar aldı. ';
             this.playClip('rear_hit_apology.mp3', {
                 pan: 0,
                 volume: 0.96,
                 interrupt: true,
-                nvdaText: 'Arkadan çarptılar! Egzoz hasar aldı. Arkadaki sürücü: Eyvah çok özür dilerim, duramadım!',
+                nvdaText: summaryPrefix + 'Arkadaki sürücü: Eyvah çok özür dilerim, duramadım!',
                 toastText: '💥 Arkadaki Sürücü: "Eyvah çok özür dilerim, aniden durunca arkadan dokundurdum!"',
                 toastType: 'warning'
             });
@@ -2472,7 +2504,7 @@
             const g = this.getGameObj();
             if (!g || (g.passengersOnBoard || 0) <= 0) return;
             if (typeof busTemp === 'number' && busTemp >= 26) {
-                setTimeout(() => {
+                this._later(() => {
                     this.playClip('ac_thank.mp3', {
                         pan: -0.2,
                         volume: 0.88,
@@ -2482,7 +2514,7 @@
                     });
                 }, 1400);
             } else if (typeof busTemp === 'number' && busTemp <= 15) {
-                setTimeout(() => {
+                this._later(() => {
                     const warmReply = 'Yolcu: Ohh şükürler olsun kalorifer açıldı, içerisi ısınmaya başladı, sağ olun kaptanım!';
                     if (typeof UI !== 'undefined' && UI.showToast) {
                         UI.showToast('🔥 ' + warmReply, 'success');
@@ -2501,6 +2533,9 @@
 
             // 10-00. Aktif 3B Polis Kovalamacası & Radar Aşırı Hız Takibi!
             if (this.activePoliceChase && this.activePoliceChase.active) {
+                if (this.activeStreetFight && this.activeStreetFight.active) {
+                    this.stopStreetFight();
+                }
                 this.updatePolicePursuit(gameObj, deltaTime);
                 return;
             }
@@ -2624,7 +2659,7 @@
                         toastType: 'warning',
                         onend: () => {
                             if ((this.roster && this.roster.ogrenci > 0) && Math.random() < 0.45) {
-                                setTimeout(() => {
+                                this._later(() => {
                                     this.playClip('micro_students_giggle.mp3', { pan: 0.45, volume: 0.82, priority: 1 });
                                 }, 320);
                             }
@@ -2712,7 +2747,7 @@
                         onend: () => {
                             const gAfterPhone = this.getGameObj();
                             if (gAfterPhone && (gAfterPhone.passengersOnBoard || 0) >= 2 && performance.now() < (this.loudPhoneActiveUntil || 0)) {
-                                setTimeout(() => {
+                                this._later(() => {
                                     const gStill = this.getGameObj();
                                     if (!gStill || (gStill.passengersOnBoard || 0) < 2 || performance.now() >= (this.loudPhoneActiveUntil || 0)) return;
                                     this.playClip('annoy_passengers_complain.mp3', {
@@ -2744,7 +2779,8 @@
 
             // 10e. Usta Sürüş Övgüsü & Saat/Rota/Koltuk Filtreli Doğal Kabin Sohbetleri (Yalnızca duraktan ve keskin virajdan uzaktayken!)
             const safeFromStop = (typeof gameObj.currentDistanceToNext !== 'number' || gameObj.currentDistanceToNext > 255);
-            const safeFromCurve = !(Array.isArray(gameObj.upcomingTurns) && gameObj.upcomingTurns.length > 0 && gameObj.upcomingTurns[0].triggerDistance - gameObj.totalDistanceCovered < 120);
+            const firstTurn = (Array.isArray(gameObj.upcomingTurns) && gameObj.upcomingTurns.length > 0) ? gameObj.upcomingTurns[0] : null;
+            const safeFromCurve = !firstTurn || (firstTurn.state !== 'waiting' && (typeof firstTurn.distance !== 'number' || (gameObj.currentDistanceToNext - firstTurn.distance) > 120));
             if (safeFromStop && safeFromCurve && (gameObj.passengersOnBoard || 0) >= 2 && gameObj.speed >= 26 && gameObj.speed <= 84 && (gameObj.passengerComfort || 100) >= 97 && (this.angerLevel || 0) === 0) {
                 this._smoothDriveSecs = (this._smoothDriveSecs || 0) + deltaTime;
                 if (this._smoothDriveSecs >= 50 && (!this.lastSmartRemindTime || (now - this.lastSmartRemindTime > 36000))) {
@@ -2952,7 +2988,7 @@
                     interrupt: true,
                     onend: () => {
                         if (this._academyQueue && this._academyQueue.length > 0) {
-                            setTimeout(next, 450);
+                            this._later(next, 450);
                         }
                     }
                 });
@@ -2993,7 +3029,7 @@
         playLuggageStapled: function () {
             if (!this.isEnabled()) return false;
             this.playClip('sfx_luggage_thud.mp3', { pan: 0.35, volume: 0.72, force: true, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('luggage_stapled.mp3', {
                     pan: 0.2,
                     volume: 0.95,
@@ -3008,7 +3044,7 @@
         playTowArrive: function () {
             if (!this.isEnabled()) return false;
             this.playClip('sfx_tow_winch.mp3', { pan: 0, volume: 0.78, force: true, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('tow_arrive.mp3', {
                     pan: -0.25,
                     volume: 0.98,
@@ -3033,7 +3069,7 @@
 
         playHgsStatus: function (ok, textMsg) {
             if (!this.isEnabled()) return false;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(ok ? 'hgs_ok.mp3' : 'hgs_low.mp3', {
                     pan: 0,
                     volume: 0.94,
@@ -3081,7 +3117,7 @@
             this.adjustCityReputation(-8);
             if (this.inspector) this.inspector.roughCount = (this.inspector.roughCount || 0) + 1;
             this.playClip(CLIPS.sfxDoorBang, { pan: 0.72, volume: 0.88, isExterior: true, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('door_slammed_face.mp3', {
                     pan: 0.70,
                     volume: 0.98,
@@ -3101,7 +3137,7 @@
             this.angerLevel = Math.min(8, (this.angerLevel || 0) + 1);
             this.adjustCityReputation(-6);
             this.playClip(CLIPS.sfxDoorBang, { pan: -0.55, volume: 0.90, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('missed_alight_rage.mp3', {
                     pan: -0.50,
                     volume: 1.0,
@@ -3152,7 +3188,7 @@
             this.wheezeLaughActiveUntil = 0;
             this.hawkerActiveUntil = 0;
 
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('cabin_quiet_anons.mp3', {
                     pan: 0,
                     volume: 0.94,
@@ -3169,7 +3205,7 @@
                             if (gChk && typeof gChk.addXP === 'function') gChk.addXP(20);
                             const wasDeniz = !!this._wheezeWasDeniz;
                             this._wheezeWasDeniz = false;
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip(wasDeniz ? 'deniz_shutup_laugh.mp3' : 'wheeze_laugh_shutup_m1.mp3', {
                                     pan: wasDeniz ? 0.45 : -0.38,
                                     volume: 0.96,
@@ -3188,7 +3224,7 @@
                             this.adjustCityReputation(7);
                             if (gChk && typeof gChk.addMoney === 'function') gChk.addMoney(35);
                             if (gChk && typeof gChk.addXP === 'function') gChk.addXP(20);
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip('story_hawker_kick.mp3', {
                                     pan: 0.42,
                                     volume: 0.95,
@@ -3203,7 +3239,7 @@
                             this.adjustCityReputation(6);
                             if (gChk && typeof gChk.addMoney === 'function') gChk.addMoney(30);
                             if (gChk && typeof gChk.addXP === 'function') gChk.addXP(20);
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip('annoy_phone_shutup.mp3', {
                                     pan: -0.35,
                                     volume: 0.94,
@@ -3215,7 +3251,7 @@
                             }, 350);
                         } else if (gChk && (gChk.passengersOnBoard || 0) > 0 && (this.angerLevel || 0) >= 4) {
                             // Şoför çok kötü sürüp üstüne yolculara "sessiz olun" anonsu açarsa ters cevap alır!
-                            setTimeout(() => {
+                            this._later(() => {
                                 this.playClip('rude_mock_anons.mp3', {
                                     pan: -0.40,
                                     volume: 0.96,
@@ -3641,7 +3677,7 @@
             };
             const item = map[type];
             if (!item) return false;
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip(item.file, {
                     pan: item.pan,
                     volume: 0.95,
@@ -3689,14 +3725,14 @@
             if (!this.canSpeakInCabin() || (passengersOnBoard || 0) <= 0) return false;
             this.angerLevel = Math.min(8, (this.angerLevel || 0) + 2);
             this.adjustCityReputation(-12);
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('smart_out_of_fuel.mp3', {
                     pan: -0.35,
                     volume: 0.98,
                     priority: 4,
                     interrupt: true,
                     nvdaText: 'Mazot bitti ve otobüs yolda kaldı! Öfkeli yolcu: Şaka mı bu ya yolda mı kaldık şimdi?! Koca otobüste mazota bakmadan mı çıktın yola, nasıl yetişeceğiz biz işe?!',
-                    toastText: '⛽🤬 Yolcu: "Şaka mı bu ya yolda mı kaldık?! Mazota bakmadan mı çıktın yola, nasıl yetişeceğiz işe?!" (J: Tesis/Çekici)',
+                    toastText: '⛽🤬 Yolcu: "Şaka mı bu ya yolda mı kaldık?! Mazota bakmadan mı çıktın yola, nasıl yetişeceğiz işe?!" (Shift+J: Tesis / W: Yedek Bidon)',
                     toastType: 'error'
                 });
             }, 600);
@@ -3706,7 +3742,7 @@
         onRainStopWaitingForDoor: function () {
             if (!this.canSpeakInCabin()) return false;
             this.playClip(CLIPS.sfxDoorBang, { pan: 0.68, volume: 0.82, isExterior: true, backgroundSfx: true });
-            setTimeout(() => {
+            this._later(() => {
                 this.playClip('smart_rain_open_door.mp3', {
                     pan: 0.65,
                     volume: 0.96,
@@ -3991,6 +4027,7 @@
         startPolicePursuit: function (reason = 'radar', forceDemo = false) {
             if (!this.canSpeakInCabin(forceDemo)) return false;
             if (this.activePoliceChase && this.activePoliceChase.active && !forceDemo) return false;
+            this.stopStreetFight();
             this.stopPolicePursuit();
             this._policeChaseTimers = [];
             this._lastPoliceChaseTime = performance.now();

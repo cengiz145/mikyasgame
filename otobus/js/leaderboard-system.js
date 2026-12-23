@@ -226,6 +226,7 @@
 
         // Firebase'den Verileri Çek (45 Saniye Önbellek Korumalı)
         fetchData: function (forceRefresh = false) {
+            if (this._isLoading && !forceRefresh) return;
             const now = Date.now();
             if (!forceRefresh && this._cachedData.length > 0 && (now - this._cacheTimestamp < this._cacheTTL)) {
                 this.renderList();
@@ -469,6 +470,9 @@
                 <li style="padding: 24px; text-align: center; color: #94a3b8; background: rgba(255,255,255,0.03); border-radius: 8px;">
                     Aramanızla eşleşen kaptan kaydı bulunamadı.
                 </li>`;
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                    KeyboardNav.initForScreen();
+                }
                 return;
             }
 
@@ -530,7 +534,7 @@
                         <div style="color: #38bdf8; font-weight: bold; font-size: 1.15rem;">${escapeHtml(metricText)}</div>
                         <div style="color: #64748b; font-size: 0.78rem;">${metricSubText}</div>
                     </div>
-                    <button class="btn-inspect-captain modern-btn nav-item" data-user="${safeUser}" style="padding: 7px 12px; font-size: 0.85rem; background: rgba(250, 204, 21, 0.2); border: 1.5px solid #facc15; color: #fef08a; border-radius: 6px; cursor: pointer;" aria-label="${safeUser} kaptanın profil karnesini ve başarılarını incele">
+                    <button class="btn-inspect-captain modern-btn nav-item" data-user="${safeUser}" style="padding: 7px 12px; font-size: 0.85rem; background: rgba(250, 204, 21, 0.2); border: 1.5px solid #facc15; color: #fef08a; border-radius: 6px; cursor: pointer;" aria-label="${rankNum}. sıra: ${safeUser}, ${escapeHtml(titleObj.name)}, ${escapeHtml(metricText)}, ${safeCity}. Profil karnesini incelemek için Enter tuşuna basın">
                         🔍 İncele
                     </button>
                 </div>
@@ -700,7 +704,7 @@
             this.injectModals();
             this.bindEvents();
             const modal = document.getElementById('leaderboard-modal');
-            if (!modal) return;
+            if (!modal || !modal.classList.contains('hidden')) return;
 
             modal.classList.remove('hidden');
             this.fetchData();

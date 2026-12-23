@@ -1253,6 +1253,13 @@ const BusFleet = {
         const bus = this.buses.find(b => b.id === busId);
         if (!bus) return false;
 
+        if (typeof Game !== 'undefined' && Game.isDriving) {
+            const drvMsg = "Sefer ve aktif sürüş esnasında araç değiştirilemez! Seferi tamamladıktan sonra garajdan aracınızı değiştirebilirsiniz.";
+            if (typeof audio !== 'undefined' && audio.speak) audio.speak(drvMsg);
+            if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛑 " + drvMsg, "warning");
+            return false;
+        }
+
         if (!this.isBusOwned(busId)) {
             return this.buyBus(busId);
         }
@@ -1271,10 +1278,19 @@ const BusFleet = {
         }
 
         if (typeof Game !== 'undefined') {
+            const prevCap = (typeof Game.fuelTankCapacity === 'number' && Game.fuelTankCapacity > 0) ? Game.fuelTankCapacity : 500;
+            const newCap = bus.fuelTankCapacity || 500;
             Game.selectedBus = bus;
             Game.busType = bus.category;
+            Game.fuelTankCapacity = newCap;
+            if (typeof Game.currentFuelLiters === 'number' && !isNaN(Game.currentFuelLiters)) {
+                const ratio = Math.max(0, Math.min(1, Game.currentFuelLiters / prevCap));
+                Game.currentFuelLiters = Math.round(newCap * ratio);
+            } else {
+                Game.currentFuelLiters = newCap;
+            }
             if (Game.activeRouteData) {
-                Game.activeRouteData.otobusKapasitesi = bus.seatCapacity;
+                Game.activeRouteData.otobusKapasitesi = bus.totalCapacity || bus.seatCapacity;
             }
         }
 
@@ -1390,8 +1406,11 @@ const BusFleet = {
         }
     },
 
-    renderModal: function(filterCategory) {
+    renderModal: function(filterCategory, focusBusId) {
         this.currentTab = filterCategory;
+        const modalEl = document.getElementById('bus-garage-modal');
+        const prevActiveBusId = focusBusId || ((modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.getAttribute) ? document.activeElement.getAttribute('data-bus-id') : null);
+        const prevActiveId = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.id) ? document.activeElement.id : null;
         const listEl = document.getElementById('garage-bus-list');
         if (!listEl) return;
         listEl.innerHTML = '';
@@ -1476,6 +1495,7 @@ const BusFleet = {
 
             const btn = document.createElement('button');
             btn.className = 'menu-btn nav-item';
+            btn.setAttribute('data-bus-id', b.id);
             btn.style.width = '100%';
             btn.style.flexDirection = 'column';
             btn.style.alignItems = 'stretch';
@@ -1562,12 +1582,8 @@ const BusFleet = {
             btn.onclick = () => {
                 if (isOwned) {
                     this.selectBus(b.id);
-                    this.renderModal(this.currentTab);
                 } else if (isUnlocked) {
-                    const bought = this.buyBus(b.id);
-                    if (bought) {
-                        this.renderModal(this.currentTab);
-                    }
+                    this.buyBus(b.id);
                 } else {
                     const lockMsg = `Bu araç henüz kilitli. ${b.fullName} satın alabilmek için Seviye ${b.requiredLevel} olmalısınız.`;
                     if (typeof audio !== 'undefined' && audio.speak) audio.speak(lockMsg);
@@ -1608,8 +1624,17 @@ const BusFleet = {
             }
         }
 
-        if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+        if (modalEl && !modalEl.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
             KeyboardNav.initForScreen();
+            if (Array.isArray(KeyboardNav.items)) {
+                let restoreEl = null;
+                if (prevActiveBusId) restoreEl = listEl.querySelector(`button[data-bus-id="${prevActiveBusId}"]`);
+                else if (prevActiveId) restoreEl = document.getElementById(prevActiveId);
+                if (restoreEl) {
+                    const idx = KeyboardNav.items.indexOf(restoreEl);
+                    if (idx >= 0) KeyboardNav.setFocus(idx, false);
+                }
+            }
         }
     },
 
@@ -1699,9 +1724,15 @@ const BusFleet = {
 
 if (typeof window !== 'undefined') {
     window.BusFleet = BusFleet;
-    document.addEventListener('DOMContentLoaded', () => {
-        BusFleet.init();
-    });
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                BusFleet.init();
+            });
+        } else {
+            BusFleet.init();
+        }
+    }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

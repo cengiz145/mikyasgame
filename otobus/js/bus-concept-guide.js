@@ -265,6 +265,9 @@ OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
                 if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
                     audio.updateNvdaLiveRegion("📖 " + introSpeech);
                 }
+                if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                    KeyboardNav.initForScreen();
+                }
                 const firstBtn = modal.querySelector('button.nav-item');
                 if (firstBtn) firstBtn.focus();
             }
@@ -275,9 +278,12 @@ OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
          */
         closeModal: function () {
             const modal = document.getElementById('bus-concept-modal');
-            if (modal) {
+            if (modal && !modal.classList.contains('hidden')) {
                 modal.classList.add('hidden');
                 modal.style.display = 'none';
+                if (typeof audio !== 'undefined' && typeof audio.stopSpeech === 'function') {
+                    audio.stopSpeech();
+                }
                 if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
                     audio.speak("Kavramlar kılavuzu kapatıldı, kokpite dönüldü.");
                 }
@@ -340,16 +346,24 @@ OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
                 });
             });
 
-            // Escape ile kapatma
+            // Escape ve Yukarı/Aşağı yön tuşları (capture phase ile ui.js çakışmasını önler)
             window.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('bus-concept-modal');
+                if (!modal || modal.classList.contains('hidden')) return;
                 if (e.key === 'Escape') {
-                    const modal = document.getElementById('bus-concept-modal');
-                    if (modal && !modal.classList.contains('hidden')) {
-                        e.preventDefault();
-                        this.closeModal();
-                    }
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    this.closeModal();
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.moveNext === 'function') KeyboardNav.moveNext();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.movePrev === 'function') KeyboardNav.movePrev();
                 }
-            });
+            }, true);
         },
 
         /**
@@ -359,6 +373,8 @@ OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
             this.activeFilter = filter;
             const container = document.getElementById('concept-cards-container');
             if (!container) return;
+            const modal = document.getElementById('bus-concept-modal');
+            const prevFocus = (modal && modal.contains(document.activeElement)) ? document.activeElement : null;
 
             const categoryGroups = {
                 'fren': ['fren'],
@@ -402,6 +418,14 @@ OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
                     this.speakConcept(id);
                 });
             });
+
+            if (modal && !modal.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+                if (prevFocus && modal.contains(prevFocus)) {
+                    const idx = Array.isArray(KeyboardNav.items) ? KeyboardNav.items.indexOf(prevFocus) : -1;
+                    if (idx >= 0) KeyboardNav.setFocus(idx, false);
+                }
+            }
         },
 
         /**

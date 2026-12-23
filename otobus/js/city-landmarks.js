@@ -137,10 +137,11 @@
     const CityLandmarksEngine = {
         lastAnnouncedId: null,
         currentNearby: null,
+        _arrivalTimer: null,
 
         normTr: function (str) {
             if (!str) return "";
-            return String(str).replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();
+            return String(str).replace(/İ/g, 'i').replace(/I/g, 'ı').replace(/[Ââ]/g, 'a').toLowerCase();
         },
 
         keywordMatchesStop: function (stopNorm, kw) {
@@ -157,6 +158,10 @@
         resetForNewRoute: function () {
             this.lastAnnouncedId = null;
             this.currentNearby = null;
+            if (this._arrivalTimer) {
+                clearTimeout(this._arrivalTimer);
+                this._arrivalTimer = null;
+            }
         },
 
         /**
@@ -205,7 +210,7 @@
                 return false;
             };
             for (let l of CITY_LANDMARKS) {
-                if (l.city && l.city !== city) continue;
+                if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
                 if (!distMatches(l)) continue;
 
                 if (l.keywords && l.keywords.some(k => this.keywordMatchesStop(sName, k))) {
@@ -217,7 +222,7 @@
             // 2. İlçeler arası bir hatta (dist === 'ilçeler arası') sürerken şehir içi tüm ilçe simgelerini kontrol et
             if (!matched && (dist === "ilçeler arası" || dist === "ilceler arasi" || dist === "all")) {
                 for (let l of CITY_LANDMARKS) {
-                    if (l.city && l.city !== city) continue;
+                    if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
                     if (l.keywords && l.keywords.some(k => this.keywordMatchesStop(sName, k))) {
                         matched = l;
                         break;
@@ -228,7 +233,7 @@
             // 3. İsim içinde doğrudan simge nokta tam adı geçiyorsa
             if (!matched) {
                 for (let l of CITY_LANDMARKS) {
-                    if (l.city && l.city !== city) continue;
+                    if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
                     if (sName.includes(this.normTr(l.name))) {
                         matched = l;
                         break;
@@ -261,7 +266,13 @@
             // Durak varış anonsunu yarıda kesmemek için varış anında kısa gecikmeyle veya doğrudan seslendir
             if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
                 if (fromStopArrival) {
-                    setTimeout(() => {
+                    if (this._arrivalTimer) clearTimeout(this._arrivalTimer);
+                    this._arrivalTimer = setTimeout(() => {
+                        this._arrivalTimer = null;
+                        const drvScr = (typeof document !== 'undefined') ? document.getElementById('driving-screen') : null;
+                        const stpScr = (typeof document !== 'undefined') ? document.getElementById('stop-screen') : null;
+                        const inGameplay = !drvScr || !drvScr.classList.contains('hidden') || !!(stpScr && !stpScr.classList.contains('hidden'));
+                        if (!inGameplay) return;
                         const busyAnons = (typeof window !== 'undefined' && window.HumanNpcVoices && typeof window.HumanNpcVoices.isPlayingNow === 'function' && window.HumanNpcVoices.isPlayingNow());
                         if (!busyAnons && typeof audio !== 'undefined' && typeof audio.speak === 'function') {
                             audio.speak(cleanName);

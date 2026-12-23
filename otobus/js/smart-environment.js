@@ -105,6 +105,8 @@
         },
 
         stopAllAmbience: function() {
+            this.kasisDistance = null;
+            this.kasisWarned = false;
             if (this.foghornTimer) {
                 clearInterval(this.foghornTimer);
                 this.foghornTimer = null;
@@ -126,14 +128,18 @@
             this.currentEnv = envType;
 
             if (typeof audio === 'undefined' || !audio.sounds) return;
+            const drvScreen = (typeof document !== 'undefined') ? document.getElementById('driving-screen') : null;
+            const stpScreen = (typeof document !== 'undefined') ? document.getElementById('stop-screen') : null;
+            const inGameplay = !drvScreen || !drvScreen.classList.contains('hidden') || !!(stpScreen && !stpScreen.classList.contains('hidden'));
+            const volScale = audio.isMuted ? 0 : (typeof audio.gameSoundVolume === 'number' ? audio.gameSoundVolume : 1.0);
 
-            const isCoast = (envType === "coast");
+            const isCoast = inGameplay && (envType === "coast") && volScale > 0.01;
             const isOpen = isDoorOrWindowOpen || (typeof audio.isWindowOpen === 'boolean' && audio.isWindowOpen);
 
             // 1. Sahil Dalga Ambiyansı (freesound_beach_shore.mp3)
             if (audio.sounds.beachShore) {
                 if (isCoast) {
-                    const targetVol = isOpen ? 0.45 : 0.18;
+                    const targetVol = (isOpen ? 0.45 : 0.18) * volScale;
                     if (!audio.sounds.beachShore.playing()) {
                         audio.sounds.beachShore.volume(0);
                         audio.sounds.beachShore.play();
@@ -142,7 +148,7 @@
                 } else {
                     if (audio.sounds.beachShore.playing()) {
                         audio.sounds.beachShore.fade(audio.sounds.beachShore.volume(), 0, 1500);
-                        setTimeout(() => { if (this.currentEnv !== 'coast' && audio.sounds.beachShore) audio.sounds.beachShore.pause(); }, 1550);
+                        setTimeout(() => { if ((this.currentEnv !== 'coast' || audio.isMuted) && audio.sounds.beachShore) audio.sounds.beachShore.pause(); }, 1550);
                     }
                 }
             }
@@ -157,11 +163,14 @@
                         this.stopAllAmbience();
                         return;
                     }
+                    if (audio.isMuted) return;
+                    const liveScale = (typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+                    if (liveScale <= 0.01) return;
                     if (this.currentEnv === 'coast' && Math.random() < 0.35 && audio.sounds && audio.sounds.distantFoghorn) {
                         try {
                             const liveOpen = Boolean((typeof audio.isWindowOpen === 'boolean' && audio.isWindowOpen) || (typeof Game !== 'undefined' && (Game.frontDoorOpen || Game.rearDoorOpen)));
                             const id = audio.sounds.distantFoghorn.play();
-                            audio.sounds.distantFoghorn.volume(liveOpen ? 0.75 : 0.35, id);
+                            audio.sounds.distantFoghorn.volume((liveOpen ? 0.75 : 0.35) * liveScale, id);
                         } catch(e) {}
                     }
                 }, 45000);
@@ -177,14 +186,15 @@
         updateSurfaceSound: function(surfaceType, speed = 0) {
             this.currentSurface = surfaceType;
             if (typeof audio === 'undefined' || !audio.sounds) return;
+            const volScale = audio.isMuted ? 0 : (typeof audio.gameSoundVolume === 'number' ? audio.gameSoundVolume : 1.0);
 
             const isOpen = (typeof audio.isWindowOpen === 'boolean') ? audio.isWindowOpen : false;
             const boost = isOpen ? 0.15 : 0;
 
             // Parke Taşı Tıkırtısı (freesound_road_joints_tikir.mp3 veya roadJointHit)
-            if ((surfaceType === 'parke_tas' || surfaceType === 'stabilize') && speed > 15) {
+            if ((surfaceType === 'parke_tas' || surfaceType === 'stabilize') && speed > 15 && volScale > 0.01) {
                 if (audio.sounds.roadGravelAsphalt) {
-                    const vol = Math.min(0.60, (speed / 70) * 0.45 + boost);
+                    const vol = Math.min(0.60, (speed / 70) * 0.45 + boost) * volScale;
                     if (!audio.sounds.roadGravelAsphalt.playing()) audio.sounds.roadGravelAsphalt.play();
                     audio.sounds.roadGravelAsphalt.volume(vol);
                 }
@@ -309,9 +319,10 @@
             if (this.currentSurface === "parke_tas") surfaceDesc = "Kilit Parke Taşı (Arnavut Kaldırımı)";
             else if (this.currentSurface === "stabilize") surfaceDesc = "Stabilize Çakıl Zemin";
 
+            const liveKasis = (game && 'kasisDistance' in game) ? game.kasisDistance : this.kasisDistance;
             let kasisDesc = "Yakın mesafede kasis tespit edilmedi.";
-            if (this.kasisDistance !== null && this.kasisDistance > 0) {
-                kasisDesc = `Yaklaşan hız kesici kasis: Yaklaşık ${Math.round(this.kasisDistance)} metre sonra. Azami geçiş hızı 25 kilometre.`;
+            if (liveKasis !== null && liveKasis > 0) {
+                kasisDesc = `Yaklaşan hız kesici kasis: Yaklaşık ${Math.round(liveKasis)} metre sonra. Azami geçiş hızı 25 kilometre.`;
             }
 
             const speech = `Akıllı Çevre Raporu: ${locStr}. Bölge ortamı: ${envDesc}. Yol zemini: ${surfaceDesc}. ${kasisDesc}`;

@@ -136,6 +136,9 @@ const SarayNavigasyon = {
             const m100 = this.sokaklar.find(s => s.id === "saray_sk_36" || s.name.includes("100. Yıl"));
             if (m100) return m100;
         }
+        if (qNorm.includes("cumhuriyet meydan") && (hasExplicitSarayContext || qNorm.includes("park"))) {
+            return this.sokaklar[0];
+        }
 
         // 2. Tüm sorgu kelimelerinin (nitelik kelimeleri dahil: "Büyükyoncalı Merkez", "Otogar 2 Çıkış" vb.) tam eşleşmesi, ardından anlamlı kelime eşleşmesi
         matched = this.sokaklar.find(s => {
@@ -368,11 +371,13 @@ const SarayNavigasyon = {
         }
 
         if (typeof Game !== 'undefined' && typeof Game.startRoute === 'function') {
+            const prevCity = Game.currentCity;
             const prevDistrict = Game.activeDistrict;
             Game.currentCity = "Tekirdağ";
             Game.activeDistrict = "Saray";
             const started = Game.startRoute(res.route.id);
             if (started === false) {
+                Game.currentCity = prevCity;
                 Game.activeDistrict = prevDistrict;
                 return false;
             }

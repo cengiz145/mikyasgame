@@ -84,46 +84,54 @@
         },
 
         init: function () {
-            if (this._initialized) return;
-            this._initialized = true;
+            if (this.isOnline) return;
             try {
-                // 1. Oyuncu Kimliği ve Profil Yükleme
-                this.driverId = safeGetStorage('otobusDriverId');
-                if (!this.driverId) {
-                    this.driverId = 'drv_' + Math.random().toString(36).slice(2, 11) + '_' + Date.now();
-                    safeSetStorage('otobusDriverId', this.driverId);
-                }
+                if (!this._domInitialized) {
+                    this._domInitialized = true;
+                    // 1. Oyuncu Kimliği ve Profil Yükleme
+                    this.driverId = safeGetStorage('otobusDriverId');
+                    if (!this.driverId) {
+                        this.driverId = 'drv_' + Math.random().toString(36).slice(2, 11) + '_' + Date.now();
+                        safeSetStorage('otobusDriverId', this.driverId);
+                    }
 
-                const savedUsername = safeGetStorage('otobusUsername');
-                if (savedUsername && savedUsername.trim()) {
-                    this.profile.name = savedUsername.trim();
-                } else {
-                    this.profile.name = "Kaptan " + (Math.floor(10 + Math.random() * 90));
-                }
+                    const savedUsername = safeGetStorage('otobusUsername');
+                    if (savedUsername && savedUsername.trim()) {
+                        this.profile.name = savedUsername.trim();
+                    } else {
+                        this.profile.name = "Kaptan " + (Math.floor(10 + Math.random() * 90));
+                    }
 
-                const savedPlate = safeGetStorage('otobusPlate');
-                if (savedPlate && savedPlate.trim()) {
-                    this.profile.plate = savedPlate.trim();
-                } else {
-                    this.profile.plate = "59 TEK " + (Math.floor(100 + Math.random() * 900));
-                    safeSetStorage('otobusPlate', this.profile.plate);
-                }
+                    const savedPlate = safeGetStorage('otobusPlate');
+                    if (savedPlate && savedPlate.trim()) {
+                        this.profile.plate = savedPlate.trim();
+                    } else {
+                        this.profile.plate = "59 TEK " + (Math.floor(100 + Math.random() * 900));
+                        safeSetStorage('otobusPlate', this.profile.plate);
+                    }
 
-                const savedCompany = safeGetStorage('otobusCompany');
-                if (savedCompany && savedCompany.trim()) {
-                    this.profile.company = savedCompany.trim();
-                }
-                this.refreshProfileFromState();
+                    const savedCompany = safeGetStorage('otobusCompany');
+                    if (savedCompany && savedCompany.trim()) {
+                        this.profile.company = savedCompany.trim();
+                    }
+                    this.refreshProfileFromState();
 
-                // Modal bileşenini her durumda (çevrimdışı da dahil) hazırla
-                if (typeof document !== 'undefined' && document.body) {
-                    this.injectModals();
+                    // Modal bileşenini her durumda (çevrimdışı da dahil) hazırla
+                    if (typeof document !== 'undefined' && document.body) {
+                        this.injectModals();
+                    }
                 }
 
                 // 2. Firebase Veritabanı Kontrolü
                 if (!window.db || typeof firebase === 'undefined') {
                     console.log("[Multiplayer] Çevrimdışı mod: Firebase bağlantısı henüz yok, yerel radar aktif.");
                     this.updateHudBadge(1);
+                    if (!this._onlineReconnectBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                        this._onlineReconnectBound = true;
+                        window.addEventListener('online', () => {
+                            setTimeout(() => this.init(), 800);
+                        });
+                    }
                     return;
                 }
 
@@ -382,16 +390,20 @@
                     osc1.frequency.setValueAtTime(370, ctx.currentTime); // F#4
                     osc2.frequency.setValueAtTime(440, ctx.currentTime); // A4
 
+                    const masterScale = (typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+                    const safeVol = Math.max(0.002, Math.min(1.0, (Number(vol) || 0.5) * 0.45 * masterScale));
+                    const safePan = Math.max(-1, Math.min(1, Number(pan) || 0));
+
                     const gainNode = ctx.createGain();
                     gainNode.gain.setValueAtTime(0.01, ctx.currentTime);
-                    gainNode.gain.linearRampToValueAtTime(vol * 0.45, ctx.currentTime + 0.08);
+                    gainNode.gain.linearRampToValueAtTime(safeVol, ctx.currentTime + 0.08);
                     gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.85);
 
                     let panner = null;
                     // Panner (Stereo Konumlandırma)
                     if (ctx.createStereoPanner) {
                         panner = ctx.createStereoPanner();
-                        panner.pan.setValueAtTime(pan, ctx.currentTime);
+                        panner.pan.setValueAtTime(safePan, ctx.currentTime);
                         osc1.connect(gainNode);
                         osc2.connect(gainNode);
                         gainNode.connect(panner);
@@ -573,9 +585,6 @@
                     if (typeof UI !== 'undefined' && UI.showToast) {
                         UI.showToast("🎙️ TELSİZ MANDALI AÇIK (Kanal 19) — Konuşun...", "success");
                     }
-                    if (typeof audio !== 'undefined' && audio.speak) {
-                        audio.speak("Telsiz mandalı açıldı, konuşun.");
-                    }
                 };
 
                 this.voiceRecognition.onresult = (event) => {
@@ -613,6 +622,9 @@
                     }
                 };
 
+                if (typeof audio !== 'undefined' && typeof audio.stopSpeech === 'function') {
+                    audio.stopSpeech();
+                }
                 this.voiceRecognition.start();
 
             } catch (err) {
@@ -867,6 +879,9 @@
                     const safeBus = escapeHtml(d.bus || 'Otobüs');
 
                     const li = document.createElement('li');
+                    li.className = 'nav-item';
+                    li.tabIndex = 0;
+                    li.setAttribute('aria-label', `${safeName}, Plaka ${safePlate}, ${d.city || 'Bilinmiyor'}, ${d.isDriving ? spdNum + ' kilometre hızla sürüşte' : 'park halinde'}, Firma ${safeComp}, Araç ${safeBus}`);
                     li.style.cssText = "padding: 12px 14px; margin-bottom: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;";
                     li.innerHTML = `
                     <div>

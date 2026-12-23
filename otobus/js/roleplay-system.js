@@ -225,10 +225,10 @@
             setTimeout(() => {
                 this.playSound('tachograph', 0.85);
 
-                // Duran araçta (speed === 0) yanlışlıkla 80 km/s yazılması engellendi!
+                // Duran araçta (speed === 0) yanlışlıkla 72/80 km/s yazılması engellendi!
                 const currentSpeed = (typeof Game !== 'undefined' && typeof Game.speed === 'number' && !isNaN(Game.speed))
-                    ? (Game.isDriving ? Math.max(0, Math.round(Game.speed)) : 72)
-                    : 72;
+                    ? Math.max(0, Math.round(Game.speed))
+                    : 0;
                 const isOverSpeed = currentSpeed > 100;
 
                 setTimeout(() => {
@@ -246,7 +246,11 @@
                     } else {
                         if (typeof Game !== 'undefined') {
                             Game.playerBudget = Math.max(0, (Game.playerBudget || 0) - 350);
+                            Game.sessionPenalties = (Game.sessionPenalties || 0) + 350;
                             Game.saveData();
+                            if (typeof UI !== 'undefined' && typeof UI.updatePlayerStats === 'function') {
+                                UI.updatePlayerStats(Game.licenseLevel, Game.completedTasks, Game.playerBudget, typeof Game.getLicenseTitle === 'function' ? Game.getLicenseTitle() : 'Kaptan');
+                            }
                         }
                         const warnMsg = `⚠️ [Trafik Cezası] "${id.plate} plakalı otobüs — ${id.politeAddress}, ${currentSpeed} km/s hız ihlalinden 350 ₺ ceza yazıldı!"`;
                         if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(warnMsg, "warning");
@@ -313,21 +317,31 @@
                     return;
                 }
                 try {
+                    if (this.murmurAudio) {
+                        try { this.murmurAudio.pause(); this.murmurAudio.currentTime = 0; } catch (e) {}
+                        this.murmurAudio = null;
+                    }
+                    this.isMurmurPlaying = true;
                     this.murmurAudio = new Audio(this.sounds.passengerMurmur);
                     this.murmurAudio.loop = true;
                     this.murmurAudio.volume = Math.max(0, Math.min(1, 0.16 * gameVol));
                     this.murmurAudio.play().then(() => {
                         this.isMurmurPlaying = true;
-                        this.renderModalContent();
+                        this.renderModalContent('rp-btn-murmur');
                         const msg = "Kabin içi yaşayan yolcu fısıltısı ve mırıltısı aktif edildi.";
                         if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(`👥 ${msg}`, "success");
                         if (typeof audio !== 'undefined' && audio.speak) audio.speak(msg);
                     }).catch(e => {
+                        this.isMurmurPlaying = false;
+                        this.renderModalContent('rp-btn-murmur');
                         console.warn("Murmur play error:", e);
                     });
-                } catch (e) { }
+                    return;
+                } catch (e) {
+                    this.isMurmurPlaying = false;
+                }
             }
-            this.renderModalContent();
+            this.renderModalContent('rp-btn-murmur');
         },
 
         // Rol 5: 📻 Karşı Şerit Kaptan Telsiz Muhabbeti (Mandal Basma & Roger Bip Efektli)
@@ -390,7 +404,7 @@
 
         // HUD Butonunu ve Plaka/Sürücü Rozetini Ekle
         updateHudPlateBadge: function () {
-            const container = document.getElementById('hud-indicators');
+            const container = document.getElementById('hud-indicators') || document.getElementById('cockpit-status-bar');
             if (!container) return;
             const id = (typeof window.getDriverPoliceIdentity === 'function')
                 ? window.getDriverPoliceIdentity()
@@ -410,7 +424,7 @@
         },
 
         injectHudButton: function () {
-            const container = document.getElementById('hud-indicators');
+            const container = document.getElementById('hud-indicators') || document.getElementById('cockpit-status-bar');
             if (!container) return;
             this.updateHudPlateBadge();
             if (document.getElementById('hud-roleplay-btn')) return;
@@ -533,9 +547,11 @@
             document.getElementById('btn-close-roleplay-modal').addEventListener('click', () => this.closeModal());
         },
 
-        renderModalContent: function () {
+        renderModalContent: function (restoreFocusId) {
             const container = document.getElementById('roleplay-modal-content');
             if (!container) return;
+            const modalEl = document.getElementById('roleplay-modal');
+            const prevId = restoreFocusId || ((modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.id) ? document.activeElement.id : null);
 
             const id = (typeof window.getDriverPoliceIdentity === 'function')
                 ? window.getDriverPoliceIdentity()
@@ -695,6 +711,14 @@
                 const modal = document.getElementById('roleplay-modal');
                 if (modal && !modal.classList.contains('hidden')) {
                     KeyboardNav.initForScreen();
+                    if (prevId) {
+                        const targetBtn = document.getElementById(prevId);
+                        if (targetBtn && Array.isArray(KeyboardNav.items)) {
+                            const idx = KeyboardNav.items.indexOf(targetBtn);
+                            if (idx >= 0) KeyboardNav.setFocus(idx, false);
+                            else { try { targetBtn.focus(); } catch (e) {} }
+                        }
+                    }
                 }
             }
 

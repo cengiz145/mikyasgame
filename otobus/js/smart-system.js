@@ -9,32 +9,32 @@
 const AkilliSistem = {
     // Popüler merkezler sözlüğü
     landmarks: {
-        "hastane": "NKÜ ARAŞTIRMA HASTANESİ 2",
-        "arastirma": "NKÜ ARAŞTIRMA HASTANESİ 2",
-        "nku hastane": "NKÜ ARAŞTIRMA HASTANESİ 2",
-        "universite": "N.K.Ü GİRİŞ",
-        "kampus": "N.K.Ü GİRİŞ",
-        "yurt": "KYK YURT 2",
-        "kyk": "KYK YURT 2",
-        "degirmenalti": "DEĞİRMENALTI 1",
-        "carsi": "CUMHURİYET MEYDANI 1",
-        "meydan": "CUMHURİYET MEYDANI 1",
-        "rustempasa": "RÜSTEMPAŞA CAMİ",
-        "valilik": "VALİLİK",
-        "koprubasi": "KÖPRÜBAŞI 1",
-        "sahil": "BAYKALLAR",
-        "baykallar": "FATİH SULTAN MEHMET BULVARI 3 (BAYKALLAR )",
-        "kultur merkezi": "YAHYA KEMAL BEYATLI KÜLTÜR MERKEZİ",
-        "emniyet": "HÜRRİYET ASAYİŞ MERKEZİ",
-        "spor salonu": "ATATÜRK SPOR SALONU",
-        "yuzuncu yil": "ATATÜRK SPOR SALONU",
-        "sanayi": "SANAYİ CADDESİ 1",
-        "itfaiye": "İTFAİYE 1",
-        "tepekent": "TEPEKENT",
-        "velimese": "VELİMEŞE - 1",
-        "corlu": "OTOGAR 1",
-        "saray": "SARAY OTOGAR",
-        "otogar": "OTOGAR 1"
+        "hastane": "Gündoğdu Mahallesi (Şehir Hastanesi)",
+        "arastirma": "Tıp Fakültesi Hastanesi Caddesi",
+        "nku hastane": "Tıp Fakültesi Hastanesi Caddesi",
+        "universite": "Değirmenaltı Mahallesi (Kampüs & KYK)",
+        "kampus": "Değirmenaltı Mahallesi (Kampüs & KYK)",
+        "yurt": "Değirmenaltı Mahallesi (Kampüs & KYK)",
+        "kyk": "Değirmenaltı Mahallesi (Kampüs & KYK)",
+        "degirmenalti": "Değirmenaltı Mahallesi (Kampüs & KYK)",
+        "carsi": "Çınarlı Mahallesi (Köprübaşı & Çarşı)",
+        "meydan": "Ertuğrul Mahallesi (Valilik & Hükümet Cd.)",
+        "rustempasa": "Rüstem Paşa Külliyesi Yolu",
+        "valilik": "Ertuğrul Mahallesi (Valilik & Hükümet Cd.)",
+        "koprubasi": "Çınarlı Mahallesi (Köprübaşı & Çarşı)",
+        "sahil": "Altınova Mahallesi (Sahil & Liman)",
+        "baykallar": "Hürriyet Mahallesi (Baykallar & Çarşı)",
+        "kultur merkezi": "Hürriyet Mahallesi (Baykallar & Çarşı)",
+        "emniyet": "Hürriyet Mahallesi (Baykallar & Çarşı)",
+        "spor salonu": "100. Yıl Mahallesi (Atatürk Spor Salonu)",
+        "yuzuncu yil": "100. Yıl Mahallesi (Atatürk Spor Salonu)",
+        "sanayi": "100. Yıl Mahallesi (Atatürk Spor Salonu)",
+        "itfaiye": "Çınarlı Mahallesi (Köprübaşı & Çarşı)",
+        "tepekent": "Süleymanpaşa Yeni Otogar (Otobüs Terminali)",
+        "velimese": "Velimeşe Mahallesi (Merkez Meydan)",
+        "corlu": "Çorlu Otogarı (İlçe Terminali)",
+        "saray": "Pazarcık Mahallesi (Saray Otogarı)",
+        "otogar": "Süleymanpaşa Yeni Otogar (Otobüs Terminali)"
     },
 
     normalizeSafe: function(str) {
@@ -210,14 +210,13 @@ const AkilliSistem = {
             return Boolean(this.recommendSmartRoute());
         }
 
-        const stripLocativeFrom = (s) => String(s || '').trim().replace(/(?:'dan|'den|'tan|'ten|\s+durağından|\s+duragindan)$/i, '').replace(/(.{3,}?)(?:dan|den|tan|ten)$/i, (m, stem) => /mey$|fi$|zi$/i.test(stem) ? m : stem).trim();
-        const stripDativeTo = (s) => String(s || '').trim().replace(/(?:'ya|'ye|'na|'ne|'a|'e)$/i, '').replace(/(.{3,}?)(?:ya|ye|a|e)$/i, '$1').trim();
+        const cleanStem = (s) => String(s || '').trim().replace(/['’]+$/, '').replace(/\s+dura[ğg][ıi]$/i, '').trim();
 
         // Durum B: İki nokta: "X'den Y'ye (git/sür/sefer)"
         const doubleMatch = String(text).trim().match(/^(.+?)(?:'dan|'den|'tan|'ten|(?<=\S{3})(?:dan|den|tan|ten))\s+(.+?)(?:'ya|'ye|'a|'e|(?<=\S{3})(?:ya|ye|a|e))(?:\s+(?:git|gidelim|sefer|sur|sür|rota|gotur|götür))?$/i);
         if (doubleMatch && doubleMatch[1] && doubleMatch[2]) {
-            const rawFrom = stripLocativeFrom(doubleMatch[1]);
-            const rawTo = stripDativeTo(doubleMatch[2]);
+            const rawFrom = cleanStem(doubleMatch[1]);
+            const rawTo = cleanStem(doubleMatch[2]);
             const fromStop = this.resolveLandmark(rawFrom);
             const toStop = this.resolveLandmark(rawTo);
 
@@ -240,14 +239,14 @@ const AkilliSistem = {
         // Durum C: Tek nokta — Yalnızca açık hareket fiili varsa tetiklenir ("klima", "merhaba", "rampa" gibi -a/-e ile biten normal kelimeleri yakalamaz!)
         const singleMatch = String(text).trim().match(/^(?:nereye\s+)?(.+?)(?:'ya|'ye|'a|'e|(?<=\S{3})(?:ya|ye|a|e))\s+(?:git|gidelim|sur|sür|sefer|rota|gotur|götür)$/i);
         if (singleMatch && singleMatch[1]) {
-            const rawDest = stripDativeTo(singleMatch[1]);
+            const rawDest = cleanStem(singleMatch[1]);
             const toStop = this.resolveLandmark(rawDest);
-            const defaultFrom = "ATATÜRK SPOR SALONU";
+            const defaultFrom = "100. Yıl Mahallesi (Atatürk Spor Salonu)";
 
             if (typeof AkilliRotaSistemi !== 'undefined' && AkilliRotaSistemi.hesapla) {
                 let res = AkilliRotaSistemi.hesapla(defaultFrom, toStop);
                 if (!res || !res.success) {
-                    res = AkilliRotaSistemi.hesapla("CUMHURİYET MEYDANI 1", toStop);
+                    res = AkilliRotaSistemi.hesapla("Çınarlı Mahallesi (Köprübaşı & Çarşı)", toStop);
                 }
                 if (res && res.success) {
                     this.autoAssignBusForRoute(res.route);

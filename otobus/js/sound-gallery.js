@@ -408,14 +408,15 @@ const SoundGallery = {
             playFn: () => {
                 if (typeof audio !== 'undefined' && audio.sounds && audio.sounds.passengerMurmur) {
                     audio.updatePassengerCabinMurmur(30, true);
-                    setTimeout(() => {
+                    SoundGallery._scheduleSubTimer(() => {
                         audio.updatePassengerCabinMurmur(0, false);
                     }, 8000);
                 } else {
                     const a = new Audio('sounds/freesound_passenger_murmur_loop.mp3');
+                    SoundGallery.currentHtmlAudio = a;
                     a.volume = 0.5;
                     a.play().catch(() => {});
-                    setTimeout(() => a.pause(), 8000);
+                    SoundGallery._scheduleSubTimer(() => a.pause(), 8000);
                 }
             }
         },
@@ -428,7 +429,7 @@ const SoundGallery = {
             desc: 'Otogarda perona yanaşırken ve kalkış öncesi peron hoparlörlerinden çalan 3 tonlu melodik otogar anons çanı.',
             playFn: () => {
                 if (typeof audio !== 'undefined' && audio.playStationChime) audio.playStationChime();
-                else new Audio('sounds/freesound_station_chime.mp3').play().catch(()=>{});
+                else { const a = new Audio('sounds/freesound_station_chime.mp3'); SoundGallery.currentHtmlAudio = a; a.play().catch(()=>{}); }
             }
         },
         {
@@ -441,8 +442,14 @@ const SoundGallery = {
             playFn: () => {
                 if (typeof audio !== 'undefined' && audio.playFullRefreshmentService) audio.playFullRefreshmentService();
                 else {
-                    new Audio('sounds/freesound_tea_pour.mp3').play().catch(()=>{});
-                    setTimeout(() => new Audio('sounds/freesound_tea_stir.mp3').play().catch(()=>{}), 1800);
+                    const a1 = new Audio('sounds/freesound_tea_pour.mp3');
+                    SoundGallery.currentHtmlAudio = a1;
+                    a1.play().catch(()=>{});
+                    SoundGallery._scheduleSubTimer(() => {
+                        const a2 = new Audio('sounds/freesound_tea_stir.mp3');
+                        SoundGallery.currentHtmlAudio = a2;
+                        a2.play().catch(()=>{});
+                    }, 1800);
                 }
             }
         },
@@ -1028,7 +1035,7 @@ const SoundGallery = {
             title: "Kabin İsyanı & Kapı Yumruklama",
             specs: "Cama Yumruk Sesi + Öfkeli İsyan (-50 ₺ Ceza)",
             desc: "Üst üste 5 ağır sarsıntıda kapıyı yumruklayıp otobüsü durdurmanızı isteyen öfkeli yolcu.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.45, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.55, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("riot_stop_m1.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true }), 420); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.45, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.55, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("riot_stop_m1.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true }), 420); } }
         },
         {
             id: "human_agg_lvl4",
@@ -1046,7 +1053,7 @@ const SoundGallery = {
             title: "Arka Kapıyı Yumruklayıp Bağıran Yolcu",
             specs: "13. Saniye Kapı Unutma Tepkisi",
             desc: "Durakta arka kapıyı 13 saniye boyunca açmadığınızda camı yumruklayan yolcu.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.55, volume: 0.9, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("reardoor_rage_f1.mp3", { pan: -0.5, volume: 1.0, force: true, interrupt: true }), 420); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.55, volume: 0.9, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("reardoor_rage_f1.mp3", { pan: -0.5, volume: 1.0, force: true, interrupt: true }), 420); } }
         },
         {
             id: "human_crash_rage",
@@ -1082,7 +1089,7 @@ const SoundGallery = {
             title: "TAM ÇILDIRMA KAOSU (Çoklu Çığlık + 112 İhbarı + Acil Mandal)",
             specs: "Üst Üste Binen 3B Çift Yolcu + Devrilen Pazar Arabası + Ağlayan Bebek",
             desc: "Sürekli sarsıntı ve kazadan sonra otobüsün zıvanadan çıkıp 112 Acil'i aradığı ve acil kapı mandalını kopardığı tam kaos anı!",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_bags_crash_aisle.mp3", { pan: 0.65, volume: 0.85, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.6, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.7, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_baby_crying_bus.mp3", { pan: 0.35, volume: 0.6, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("berserk_valve_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 260); setTimeout(() => window.HumanNpcVoices.playClip("berserk_112_f1.mp3", { pan: 0.6, volume: 0.96, force: true, backgroundSfx: true }), 2100); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_bags_crash_aisle.mp3", { pan: 0.65, volume: 0.85, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.6, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.7, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_baby_crying_bus.mp3", { pan: 0.35, volume: 0.6, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("berserk_valve_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 260); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("berserk_112_f1.mp3", { pan: 0.6, volume: 0.96, force: true, backgroundSfx: true }), 2100); } }
         },
         {
             id: "human_berserk_live",
@@ -1091,7 +1098,7 @@ const SoundGallery = {
             title: "Canlı Yayın Açıp Çıldıran Yolcu & Bayılan Teyze",
             specs: "Çift Katmanlı Panik & Acil Tahliye Alarmı",
             desc: "Sosyal medyada canlı yayın açıp bağıran öğrenci ile tansiyonu fırlayıp imdat isteyen teyzenin üst üste binen feryadı.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_emergency_valve_alarm.mp3", { pan: -0.45, volume: 0.8, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("berserk_live_f1.mp3", { pan: -0.55, volume: 1.0, force: true, interrupt: true }), 220); setTimeout(() => window.HumanNpcVoices.playClip("berserk_faint_f1.mp3", { pan: 0.55, volume: 0.95, force: true, backgroundSfx: true }), 2200); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_emergency_valve_alarm.mp3", { pan: -0.45, volume: 0.8, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("berserk_live_f1.mp3", { pan: -0.55, volume: 1.0, force: true, interrupt: true }), 220); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("berserk_faint_f1.mp3", { pan: 0.55, volume: 0.95, force: true, backgroundSfx: true }), 2200); } }
         },
         {
             id: "human_slang_terlik",
@@ -1100,7 +1107,7 @@ const SoundGallery = {
             title: "Terlik Fırlatmakla Tehdit Eden Mahalle Teyzesi",
             specs: "Mahalle Argosu & Kaba İsyan",
             desc: "Ayağından terliği çıkarıp şoför tarafına fırlatmakla tehdit eden zıvanadan çıkmış teyze.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.45, volume: 0.85, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("slang_riot_f2.mp3", { pan: 0.3, volume: 1.0, force: true, interrupt: true }), 350); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.45, volume: 0.85, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("slang_riot_f2.mp3", { pan: 0.3, volume: 1.0, force: true, interrupt: true }), 350); } }
         },
         {
             id: "human_slang_bakkal",
@@ -1118,7 +1125,7 @@ const SoundGallery = {
             title: "Şoför Mahalline Dalmaya Kalkan Kabadayı + Mahalle Ablası",
             specs: "Çift Sesli Mahalle Kavgası Kaosu",
             desc: "Sağa çekmezsen şoför kabinine dalacağını söyleyen bıçkın yolcu ve bilet parasını haram eden abla.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.55, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.65, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("slang_riot_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 260); setTimeout(() => window.HumanNpcVoices.playClip("slang_riot_f1.mp3", { pan: 0.6, volume: 0.95, force: true, backgroundSfx: true }), 2200); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.55, volume: 0.9, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_cabin_uproar.mp3", { pan: 0, volume: 0.65, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("slang_riot_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 260); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("slang_riot_f1.mp3", { pan: 0.6, volume: 0.95, force: true, backgroundSfx: true }), 2200); } }
         },
         {
             id: "human_slang_bicker",
@@ -1127,7 +1134,7 @@ const SoundGallery = {
             title: "Ensende Boza Pişirtme Adama! (Arka Sıra Mahalle Kavgası)",
             specs: "Kaba Yolcu İtiş Kakış Tartışması",
             desc: "Kalabalık ve sarsıntılı otobüste arka sırada birbirine papaz olan mahalleliler.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("slang_bicker_m1.mp3", { pan: -0.5, volume: 1.0, force: true, interrupt: true }); setTimeout(() => window.HumanNpcVoices.playClip("slang_bicker_f1.mp3", { pan: 0.5, volume: 0.96, force: true, backgroundSfx: true }), 2600); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("slang_bicker_m1.mp3", { pan: -0.5, volume: 1.0, force: true, interrupt: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("slang_bicker_f1.mp3", { pan: 0.5, volume: 0.96, force: true, backgroundSfx: true }), 2600); } }
         },
         {
             id: "human_rude_tea",
@@ -1154,7 +1161,7 @@ const SoundGallery = {
             title: "Şoför Kabinine Yürüyen Zorba & Tımarhane Kaosu (Çift Ses)",
             specs: "En Ağır Kaba İsyan & Kapı Kırma",
             desc: "İn o koltuktan aşağı gel buraya diyen kabadayı ile tımarhaneden mi kaçtın diye bağıran yolcu.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.6, volume: 0.92, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_bags_crash_aisle.mp3", { pan: 0.6, volume: 0.85, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("rude_berserk_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 250); setTimeout(() => window.HumanNpcVoices.playClip("rude_berserk_f1.mp3", { pan: 0.6, volume: 0.96, force: true, backgroundSfx: true }), 2100); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: -0.6, volume: 0.92, force: true, backgroundSfx: true }); window.HumanNpcVoices.playClip("sfx_bags_crash_aisle.mp3", { pan: 0.6, volume: 0.85, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("rude_berserk_m1.mp3", { pan: -0.6, volume: 1.0, force: true, interrupt: true }), 250); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("rude_berserk_f1.mp3", { pan: 0.6, volume: 0.96, force: true, backgroundSfx: true }), 2100); } }
         },
         {
             id: "human_rude_ac_cimri",
@@ -1172,7 +1179,7 @@ const SoundGallery = {
             title: "Şoförü Savunan Tonton Teyze vs Kaba Zorba (Çift Cephe)",
             specs: "Akıllı Dost Yolcu Savunma Sistemi",
             desc: "Daha önce yaşlılara ve öğrencilere iyilik yaptığınızda, kaba bir zorba size bağırınca karşı koltuktan teyze zorbayı azarlayıp sizi korur!",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("rude_mild_m1.mp3", { pan: -0.55, volume: 0.96, force: true, interrupt: true, onend: () => { setTimeout(() => window.HumanNpcVoices.playClip("ally_defend_f1.mp3", { pan: 0.55, volume: 1.0, force: true }), 320); } }); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("rude_mild_m1.mp3", { pan: -0.55, volume: 0.96, force: true, interrupt: true, onend: () => { SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("ally_defend_f1.mp3", { pan: 0.55, volume: 1.0, force: true }), 320); } }); } }
         },
         {
             id: "human_smart_inspector",
@@ -1190,7 +1197,7 @@ const SoundGallery = {
             title: "Telefonda Halısaha Maçı Bağıran Görgüsüz & Q İkazı",
             specs: "Canlı Kabin Gürültü Olayı (Q Tuşu)",
             desc: "Otobüste avaz avaz bağıra bağıra telefonla konuşup diğer yolcuları çıldırtan görgüsüz yolcu.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("annoy_phone_loud.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true, onend: () => { setTimeout(() => window.HumanNpcVoices.playClip("annoy_passengers_complain.mp3", { pan: 0.35, volume: 0.95, force: true }), 280); } }); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("annoy_phone_loud.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true, onend: () => { SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("annoy_passengers_complain.mp3", { pan: 0.35, volume: 0.95, force: true }), 280); } }); } }
         },
         {
             id: "human_smart_doorslam",
@@ -1199,7 +1206,7 @@ const SoundGallery = {
             title: "Yüzüne Kapı Çarpılan Durak Yolcusu",
             specs: "Akıllı Erken Kapı Kapatma Algılayıcısı",
             desc: "Durakta sırada bekleyen yolcu varken ön kapıyı erken kapattığınızda dışarıdan cama vurup bağıran vatandaş.",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: 0.7, volume: 0.9, force: true, backgroundSfx: true }); setTimeout(() => window.HumanNpcVoices.playClip("door_slammed_face.mp3", { pan: 0.7, volume: 1.0, force: true, interrupt: true }), 320); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("sfx_door_fist_bang.mp3", { pan: 0.7, volume: 0.9, force: true, backgroundSfx: true }); SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("door_slammed_face.mp3", { pan: 0.7, volume: 1.0, force: true, interrupt: true }), 320); } }
         },
         {
             id: "human_stunt_window_occlusion",
@@ -1298,7 +1305,7 @@ const SoundGallery = {
             title: "Akıllı Mekanik Farkındalık: Mazot Bitip Yolda Kalma & Motor Hararet Kokusu",
             specs: "Canlı Motor Termodinamiği (105°C+) ve Yakıt Deposu Algılayıcısı",
             desc: "Mazota bakmadan çıkıp yolda kaldığınızda veya motor hararet yapıp arka koltukların altı ısındığında yolcular durumu anında anlar!",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("smart_out_of_fuel.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true, onend: () => { setTimeout(() => window.HumanNpcVoices.playClip("smart_engine_overheat.mp3", { pan: 0.52, volume: 0.96, force: true }), 350); } }); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("smart_out_of_fuel.mp3", { pan: -0.35, volume: 1.0, force: true, interrupt: true, onend: () => { SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("smart_engine_overheat.mp3", { pan: 0.52, volume: 0.96, force: true }), 350); } }); } }
         },
         {
             id: "human_smart_rain_interlock",
@@ -1307,7 +1314,7 @@ const SoundGallery = {
             title: "Akıllı Durak Zekası: Yağmurda Kapı Bekletme & Açık Rampa Uyarısı",
             specs: "Hava Durumu + Engelli Rampası / El Freni / Kapı Kilidi Algılayıcısı",
             desc: "Yağmurda durakta kapıyı açmayı geciktirirseniz veya rampayı/el frenini açık unutarak gaza basarsanız yolcular neyi unuttuğunuzu nokta atışı söyler!",
-            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("smart_rain_open_door.mp3", { pan: 0.65, volume: 1.0, force: true, interrupt: true, onend: () => { setTimeout(() => window.HumanNpcVoices.playClip("smart_ramp_open_warn.mp3", { pan: 0.45, volume: 0.96, force: true }), 350); } }); } }
+            playFn: () => { if (window.HumanNpcVoices) { window.HumanNpcVoices.playClip("smart_rain_open_door.mp3", { pan: 0.65, volume: 1.0, force: true, interrupt: true, onend: () => { SoundGallery._scheduleSubTimer(() => window.HumanNpcVoices.playClip("smart_ramp_open_warn.mp3", { pan: 0.45, volume: 0.96, force: true }), 350); } }); } }
         },
         {
             id: "human_stunt_street_fight",
@@ -1382,11 +1389,13 @@ const SoundGallery = {
 
             const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
             if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
 
-            if (e.key === 's' || e.key === 'S') {
+            if (!e.shiftKey && (e.key === 's' || e.key === 'S')) {
                 const titleScreen = document.getElementById('title-screen');
                 if (titleScreen && !titleScreen.classList.contains('hidden')) {
-                    if (modal && modal.classList.contains('hidden')) {
+                    const anyOpenModal = document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)');
+                    if (!anyOpenModal && modal && modal.classList.contains('hidden')) {
                         e.preventDefault();
                         this.openModal();
                     }
@@ -1394,6 +1403,7 @@ const SoundGallery = {
             } else if (e.key === 'Escape') {
                 if (isModalOpen) {
                     e.preventDefault();
+                    e.stopPropagation();
                     this.closeModal();
                 }
             }
@@ -1410,31 +1420,43 @@ const SoundGallery = {
             if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {});
         }
 
-        // Dinamik sekme sayılarını güncelle
+        // Dinamik sekme sayılarını ve ekran okuyucu aria-label etiketlerini güncelle
         const countAll = this.sounds.length;
         const countEngine = this.sounds.filter(s => s.category === 'engine').length;
         const countAkbil = this.sounds.filter(s => s.category === 'akbil').length;
         const countFx = this.sounds.filter(s => s.category === 'effect').length;
         const elAll = document.getElementById('tab-sound-all');
-        if (elAll) elAll.innerHTML = `📋 Tüm Sesler (${countAll})`;
+        if (elAll) {
+            elAll.innerHTML = `📋 Tüm Sesler (${countAll})`;
+            elAll.setAttribute('aria-label', `Tüm Sesler (${countAll} ses)`);
+        }
         const elEngine = document.getElementById('tab-sound-engine');
-        if (elEngine) elEngine.innerHTML = `🚌 Motor Sesleri (${countEngine} Ses - 10 Sn)`;
+        if (elEngine) {
+            elEngine.innerHTML = `🚌 Motor Sesleri (${countEngine} Ses - 10 Sn)`;
+            elEngine.setAttribute('aria-label', `Motor Sesleri (${countEngine} ses, 10 saniye)`);
+        }
         const elAkbil = document.getElementById('tab-sound-akbil');
-        if (elAkbil) elAkbil.innerHTML = `💳 Gerçek Otobüs Kartı (${countAkbil})`;
+        if (elAkbil) {
+            elAkbil.innerHTML = `💳 Gerçek Otobüs Kartı (${countAkbil})`;
+            elAkbil.setAttribute('aria-label', `Gerçek Otobüs Kartı Sesleri (${countAkbil} ses)`);
+        }
         const elFx = document.getElementById('tab-sound-fx');
-        if (elFx) elFx.innerHTML = `💨 Havalı Fren & Çevre (${countFx})`;
+        if (elFx) {
+            elFx.innerHTML = `💨 Havalı Fren & Çevre (${countFx})`;
+            elFx.setAttribute('aria-label', `Havalı Fren ve Çevre Efektleri (${countFx} ses)`);
+        }
         const countHuman = this.sounds.filter(s => s.category === 'human').length;
         const elHuman = document.getElementById('tab-sound-human');
-        if (elHuman) elHuman.innerHTML = `🗣️ Canlı İnsan & NPC (${countHuman})`;
+        if (elHuman) {
+            elHuman.innerHTML = `🗣️ Canlı İnsan & NPC (${countHuman})`;
+            elHuman.setAttribute('aria-label', `Canlı İnsan ve NPC Karakter Sesleri (${countHuman} ses)`);
+        }
 
         this.renderModal(this.currentTab);
 
-        const welcomeText = "Sesleri Göster galerisi açıldı. 7 farklı otobüs grubunun rölanti motor seslerini 10 saniye boyunca dinleyebilir veya akbil ve mekanik efektleri test edebilirsiniz.";
+        const welcomeText = "Sesleri Göster galerisi açıldı. 7 farklı otobüs grubunun rölanti motor seslerini 10 saniye boyunca dinleyebilir veya akbil, mekanik ve canlı insan seslerini test edebilirsiniz.";
         if (typeof audio !== 'undefined' && audio.speak) {
             audio.speak(welcomeText);
-        }
-        if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) {
-            audio.updateNvdaLiveRegion(welcomeText);
         }
 
         if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
@@ -1692,6 +1714,9 @@ const SoundGallery = {
             }
 
             if (targetBuffer) {
+                const volScale = (typeof audio !== 'undefined' && audio.isMuted)
+                    ? 0
+                    : ((typeof audio !== 'undefined' && typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0);
                 const source = ctx.createBufferSource();
                 source.buffer = targetBuffer;
                 source.loop = true;
@@ -1701,7 +1726,7 @@ const SoundGallery = {
 
                 const gain = ctx.createGain();
                 gain.gain.setValueAtTime(0.001, ctx.currentTime);
-                gain.gain.linearRampToValueAtTime(1.0, ctx.currentTime + 0.15);
+                gain.gain.linearRampToValueAtTime(Math.max(0.001, volScale), ctx.currentTime + 0.15);
 
                 const bassFilter = ctx.createBiquadFilter();
                 bassFilter.type = 'lowshelf';
@@ -1721,8 +1746,12 @@ const SoundGallery = {
                 this.currentAudioNode = source;
                 this.currentGainNode = gain;
             } else {
+                const volScale = (typeof audio !== 'undefined' && audio.isMuted)
+                    ? 0
+                    : ((typeof audio !== 'undefined' && typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0);
                 this.currentHtmlAudio = new Audio(s.file || 'sounds/freesound_pure_bus_idle.mp3');
                 this.currentHtmlAudio.loop = true;
+                this.currentHtmlAudio.volume = Math.max(0, Math.min(1, volScale));
                 this.currentHtmlAudio.play().catch(() => {});
             }
         } catch (e) {
@@ -1793,22 +1822,44 @@ const SoundGallery = {
             audio.updateNvdaLiveRegion(doneMessage);
         }
 
+        const statusBanner = document.getElementById('sound-gallery-current-status');
         const statusText = document.getElementById('sound-gallery-status-text');
+        const countdownEl = document.getElementById('sound-gallery-countdown-num');
+        if (statusBanner) statusBanner.style.display = 'flex';
+        if (countdownEl) countdownEl.innerText = '✅';
         if (statusText) {
             statusText.innerText = '✅ ' + s.title + ' 10 saniyelik dinleme bitti.';
         }
 
         setTimeout(() => {
-            const statusBanner = document.getElementById('sound-gallery-current-status');
-            if (statusBanner && !this.currentlyPlayingId) {
-                statusBanner.style.display = 'none';
+            const sb = document.getElementById('sound-gallery-current-status');
+            if (sb && !this.currentlyPlayingId) {
+                sb.style.display = 'none';
             }
         }, 3000);
 
         this.updatePlayingUI(null);
     },
 
+    _subTimers: [],
+    _scheduleSubTimer: function(fn, delayMs) {
+        if (!this._subTimers) this._subTimers = [];
+        const tid = setTimeout(() => {
+            if (Array.isArray(this._subTimers)) {
+                const idx = this._subTimers.indexOf(tid);
+                if (idx !== -1) this._subTimers.splice(idx, 1);
+            }
+            fn();
+        }, delayMs);
+        this._subTimers.push(tid);
+        return tid;
+    },
+
     stopCurrentSound: function(notify = true) {
+        if (this._subTimers && Array.isArray(this._subTimers)) {
+            this._subTimers.forEach(t => clearTimeout(t));
+            this._subTimers = [];
+        }
         if (this.countdownInterval) {
             clearInterval(this.countdownInterval);
             this.countdownInterval = null;
@@ -1839,13 +1890,19 @@ const SoundGallery = {
             this.currentHtmlAudio = null;
         }
 
-        if (typeof audio !== 'undefined' && audio.stopRetarder) {
-            try { audio.stopRetarder(); } catch(e){}
+        if (typeof audio !== 'undefined') {
+            if (audio.stopRetarder) { try { audio.stopRetarder(); } catch(e){} }
+            if (audio.stopReverseBeep) { try { audio.stopReverseBeep(); } catch(e){} }
+            if (audio.stopTireScreech) { try { audio.stopTireScreech(); } catch(e){} }
+            if (audio.sounds) {
+                ['passengerMurmur', 'crowdWalla', 'dinerAmbience', 'teaPour', 'teaStir', 'trolleyCart', 'snowTires', 'roadAsphalt', 'roadGravel', 'roadGravelAsphalt', 'roadWind', 'cabinAmbience', 'cityAmbience'].forEach(k => {
+                    if (audio.sounds[k] && typeof audio.sounds[k].stop === 'function') {
+                        try { audio.sounds[k].stop(); } catch(e){}
+                    }
+                });
+            }
         }
         if (window.HumanNpcVoices) { try { window.HumanNpcVoices.stopAll(); } catch(e){} }
-        if (typeof audio !== 'undefined' && audio.stopAllRoadSounds) {
-            try { audio.stopAllRoadSounds(); } catch(e){}
-        }
 
         const wasPlaying = this.currentlyPlayingId;
         this.currentlyPlayingId = null;
@@ -1857,7 +1914,6 @@ const SoundGallery = {
         if (notify && wasPlaying) {
             const msg = "Ses çalması durduruldu.";
             if (typeof audio !== 'undefined' && audio.speak) audio.speak(msg);
-            if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(msg);
         }
 
         this.updatePlayingUI(null);
@@ -1866,7 +1922,13 @@ const SoundGallery = {
 
 if (typeof window !== 'undefined') {
     window.SoundGallery = SoundGallery;
-    document.addEventListener('DOMContentLoaded', () => {
-        SoundGallery.init();
-    });
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                SoundGallery.init();
+            });
+        } else {
+            SoundGallery.init();
+        }
+    }
 }

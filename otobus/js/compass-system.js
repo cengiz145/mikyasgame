@@ -833,7 +833,9 @@ const CompassSystem = {
     // Stereo / 3D Mekanik Pusula Klik ve Akustik Sinyal Sentezi (Web Audio API)
     playCompassTone: function(cardinal) {
         try {
-            if (typeof audio === 'undefined' || !audio.ctx) return;
+            if (typeof audio === 'undefined' || !audio.ctx || audio.isMuted) return;
+            const volScale = (typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+            if (volScale <= 0.01) return;
             const ctx = audio.ctx;
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
 
@@ -846,7 +848,7 @@ const CompassSystem = {
 
             // Kısa, tok ve net akustik tıklama envelope'u
             gain.gain.setValueAtTime(0.001, ctx.currentTime);
-            gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 0.015);
+            gain.gain.linearRampToValueAtTime(Math.max(0.002, 0.25 * volScale), ctx.currentTime + 0.015);
             gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
 
             if (pan && typeof cardinal.pan === 'number') {
@@ -864,14 +866,21 @@ const CompassSystem = {
             // İkinci bir mikro klik sesi (Mekanik pusula iğne hissi)
             setTimeout(() => {
                 try {
-                    if (ctx.state !== 'running') return;
+                    if (ctx.state !== 'running' || audio.isMuted) return;
                     const osc2 = ctx.createOscillator();
                     const gain2 = ctx.createGain();
+                    const pan2 = (ctx.createStereoPanner && typeof cardinal.pan === 'number') ? ctx.createStereoPanner() : null;
                     osc2.type = "triangle";
                     osc2.frequency.setValueAtTime((cardinal.freq || 660) * 1.5, ctx.currentTime);
-                    gain2.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain2.gain.setValueAtTime(Math.max(0.002, 0.12 * volScale), ctx.currentTime);
                     gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
-                    osc2.connect(gain2);
+                    if (pan2) {
+                        pan2.pan.setValueAtTime(cardinal.pan, ctx.currentTime);
+                        osc2.connect(pan2);
+                        pan2.connect(gain2);
+                    } else {
+                        osc2.connect(gain2);
+                    }
                     gain2.connect(ctx.destination);
                     osc2.start(ctx.currentTime);
                     osc2.stop(ctx.currentTime + 0.05);
@@ -1369,6 +1378,7 @@ const CompassSystem = {
         }
 
         if (matchedBtn) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('nav-focused'));
             matchedBtn.focus();
             matchedBtn.classList.add('nav-focused');
             const cleanName = matchedBtn.innerText.split('\n')[0].replace('📍', '').trim();
@@ -1380,15 +1390,25 @@ const CompassSystem = {
     },
 
     handleRouteMenu: function(dir) {
-        const listEl = document.getElementById('routes-list');
+        const listEl = document.getElementById('dynamic-route-list') || document.getElementById('routes-list');
         if (!listEl) return;
-        const buttons = listEl.querySelectorAll('button');
-        if (buttons.length === 0) return;
-
+        const buttons = Array.from(listEl.querySelectorAll('button.nav-item, button'));
         const currentCity = (typeof Game !== 'undefined' && Game.currentCity) ? Game.currentCity : "Tekirdağ";
         const landmark = this.getLandmarkDesc(currentCity, dir.name);
         const msg = `${dir.name || 'Kuzey'} İstikameti (${typeof dir.angle === 'number' ? dir.angle : 0}°): ${landmark}`;
+        if (buttons.length > 0 && typeof routesData !== 'undefined') {
+            for (const btn of buttons) {
+                const rId = btn.getAttribute('data-route-id');
+                if (rId && routesData[rId] && this.inferRouteDirection(routesData[rId]) === dir.name) {
+                    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('nav-focused'));
+                    btn.focus();
+                    btn.classList.add('nav-focused');
+                    break;
+                }
+            }
+        }
         if (typeof audio !== 'undefined' && typeof audio.speak === 'function') audio.speak(msg);
+        if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') audio.updateNvdaLiveRegion(msg);
         if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') UI.showToast(`🧭 ${dir.icon} ${msg}`, 'info');
     },
 

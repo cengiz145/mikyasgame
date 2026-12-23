@@ -131,7 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     splashScreen.addEventListener('click', dismissSplash);
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && splashScreen && !splashScreen.classList.contains('hidden')) {
+            e.preventDefault();
             dismissSplash();
         }
     });
@@ -350,6 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (filteredCities.length === 0) {
                 listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun il bulunamadı.</li>';
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                 return;
             }
 
@@ -436,6 +438,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (filteredDistricts.length === 0) {
                 listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun ilçe bulunamadı.</li>';
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                 return;
             }
 
@@ -688,6 +691,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (itemsToRender.length === 0) {
                     listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun mahalle bulunamadı.</li>';
+                    if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                     return;
                 }
 
@@ -773,6 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
             KeyboardNav.initForScreen();
         }
     };
+    window.renderFreePickerCurrentStep = renderFreePickerCurrentStep;
 
     const openDistrictPickerModal = () => {
         const modal = document.getElementById('district-picker-modal');
@@ -1070,24 +1075,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const btnOpenGarageFleet = document.getElementById('btn-open-garage-fleet');
-    if (btnOpenGarageFleet) {
-        btnOpenGarageFleet.addEventListener('click', () => {
-            if (typeof BusFleet !== 'undefined' && BusFleet.openGarageModal) {
-                BusFleet.openGarageModal();
-            }
-        });
-    }
-
-    const btnOpenDealer = document.getElementById('btn-open-dealership');
-    if (btnOpenDealer) {
-        btnOpenDealer.addEventListener('click', () => {
-            if (typeof BusFleet !== 'undefined' && BusFleet.openDealershipModal) {
-                BusFleet.openDealershipModal();
-            }
-        });
-    }
-
     const btnCareer = document.getElementById('btn-mode-career');
     if (btnCareer) {
         btnCareer.addEventListener('click', () => {
@@ -1144,7 +1131,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-exit-game').addEventListener('click', () => {
         audio.playSelect();
-        document.getElementById('exit-screen').classList.remove('hidden');
+        const exitScr = document.getElementById('exit-screen');
+        if (exitScr) {
+            exitScr.classList.remove('hidden');
+            if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                KeyboardNav.initForScreen();
+            }
+        }
+        const exitMsg = "Oyundan çıkış ekranı açıldı. İlerlemeniz otomatik olarak kaydedilmiştir. Ana menüye dönmek için Escape tuşuna basabilirsiniz.";
+        if (typeof audio !== 'undefined' && audio.speak) audio.speak(exitMsg);
+        if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(exitMsg);
     });
 
     document.getElementById('btn-clear-cache').addEventListener('click', () => {
@@ -1689,21 +1685,31 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // B tuşuyla garajdayken brifing dinleme
+    // B tuşuyla garajdayken brifing dinleme (açık modal veya form kutusu yokken)
     window.addEventListener("keydown", (e) => {
-        if (e.key && e.key.toLowerCase() === "b" && !document.getElementById("garage-screen").classList.contains("hidden")) {
-            const btn = document.getElementById("btn-read-briefing");
-            if (btn) btn.click();
+        if (!e.key || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        const activeTag = document.activeElement ? (document.activeElement.tagName || '').toUpperCase() : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+        if (document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)')) return;
+        if (e.key.toLowerCase() === "b") {
+            const garageScr = document.getElementById("garage-screen");
+            if (garageScr && !garageScr.classList.contains("hidden")) {
+                const btn = document.getElementById("btn-read-briefing");
+                if (btn) btn.click();
+            }
         }
     });
 
-    // M tuşu ile Ana Menüden Türkiye Atlasını Doğrudan Açma Kısayolu
+    // M tuşu ile Ana Menüden Türkiye Atlasını Doğrudan Açma Kısayolu (açık modal veya form kutusu yokken)
     window.addEventListener("keydown", (e) => {
-        if (e.key && e.key.toLowerCase() === "m") {
+        if (!e.key || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        if (e.key.toLowerCase() === "m") {
+            const activeTag = document.activeElement ? (document.activeElement.tagName || '').toUpperCase() : '';
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+            if (document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)')) return;
             const titleScr = document.getElementById("title-screen");
             const atlasScr = document.getElementById("atlas-screen");
             if (titleScr && !titleScr.classList.contains("hidden") && (!atlasScr || atlasScr.classList.contains("hidden"))) {
-                if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
                 e.preventDefault();
                 if (typeof audio !== 'undefined' && audio.playSelect) audio.playSelect();
                 if (typeof TurkeyAtlas !== 'undefined' && TurkeyAtlas.open) {

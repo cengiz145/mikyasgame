@@ -496,6 +496,13 @@
                 });
             }
 
+            if (accumulated > 1 && totalDistanceMeters > 1) {
+                const scale = totalDistanceMeters / accumulated;
+                for (let i = 0; i < points.length; i++) {
+                    points[i].distFromStart *= scale;
+                }
+            }
+
             // Gürültüyü filtrelemek için 30-50m örnekleme pencereleriyle kerteriz farklarını hesapla
             const rawBends = [];
             const windowDist = 35; // 35 metre ileri/geri bakış
@@ -1029,10 +1036,14 @@
             if (upcoming && upcoming.state !== "completed") {
                 const curveName = upcoming.name || upcoming.direction || "kavis";
                 const dir = upcoming.isRight ? "sağa" : (upcoming.isRight === false ? "sola" : upcoming.direction);
-                const rem = Math.max(0, Math.round((game.currentDistanceToNext || 0) - (upcoming.distance || 0)));
+                const rawRem = Math.round((game.currentDistanceToNext || 0) - (upcoming.distance || 0));
                 const nameNorm = normTr(curveName);
                 const alreadyHasDir = nameNorm.includes("sağa") || nameNorm.includes("sola") || nameNorm.includes("sağ ") || nameNorm.includes("sol ");
-                speech = alreadyHasDir ? `${rem} metre sonra ${curveName}.` : `${rem} metre sonra ${curveName}, ${dir}.`;
+                if (upcoming.state === "waiting" || rawRem <= 0) {
+                    speech = alreadyHasDir ? `Şu an viraj içindesiniz: ${curveName}.` : `Şu an viraj içindesiniz: ${curveName}, ${dir} dönün.`;
+                } else {
+                    speech = alreadyHasDir ? `${rawRem} metre sonra ${curveName}.` : `${rawRem} metre sonra ${curveName}, ${dir}.`;
+                }
             } else {
                 speech = "Yol düz devam ediyor.";
             }

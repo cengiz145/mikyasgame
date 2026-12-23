@@ -359,12 +359,16 @@
          * Rota üzerinde tescilli karayolu tüneli var mı kontrol eder
          */
         getTunnelForRoute: function(cityName, routeName = "", fromStop = "", toStop = "") {
-            const combined = normTr((cityName || "") + " " + (routeName || "") + " " + (fromStop || "") + " " + (toStop || ""));
+            const toAsc = (s) => normTr(s).replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/â/g, 'a');
+            const combinedAscii = toAsc((cityName || "") + " " + (routeName || "") + " " + (fromStop || "") + " " + (toStop || ""));
+            const hasTunnelWord = combinedAscii.includes("tunel");
             
             for (const tunnel of TURKEY_HIGHWAY_TUNNELS) {
-                const matchProv = tunnel.provinces.some(p => combined.includes(normTr(p)));
-                const matchName = combined.includes(normTr(tunnel.id)) || combined.includes(normTr(tunnel.name));
-                if (matchProv && matchName) {
+                const matchProv = tunnel.provinces.some(p => combinedAscii.includes(toAsc(p)));
+                if (!matchProv) continue;
+                const cleanName = toAsc(tunnel.name.replace(/\([^)]*\)/g, '').trim());
+                const idWords = toAsc(tunnel.id.replace(/_tuneli?$/i, '').replace(/_/g, ' ')).trim();
+                if (combinedAscii.includes(cleanName) || (idWords.length >= 4 && combinedAscii.includes(idWords) && (hasTunnelWord || idWords.includes(' ')))) {
                     return tunnel;
                 }
             }
@@ -375,12 +379,17 @@
          * Rota üzerinde tescilli asma köprü veya viyadük var mı kontrol eder
          */
         getBridgeForRoute: function(cityName, routeName = "", fromStop = "", toStop = "") {
-            const combined = normTr((cityName || "") + " " + (routeName || "") + " " + (fromStop || "") + " " + (toStop || ""));
+            const toAsc = (s) => normTr(s).replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/â/g, 'a');
+            const combinedAscii = toAsc((cityName || "") + " " + (routeName || "") + " " + (fromStop || "") + " " + (toStop || ""));
+            const hasBridgeWord = combinedAscii.includes("kopru") || combinedAscii.includes("viyaduk") || combinedAscii.includes("gecis");
 
             for (const bridge of TURKEY_HIGHWAY_BRIDGES) {
-                const matchProv = bridge.provinces.some(p => combined.includes(normTr(p)));
-                const matchName = combined.includes(normTr(bridge.id)) || combined.includes(normTr(bridge.name));
-                if (matchProv && matchName) {
+                const matchProv = bridge.provinces.some(p => combinedAscii.includes(toAsc(p)));
+                if (!matchProv) continue;
+                const cleanName = toAsc(bridge.name.replace(/\([^)]*\)/g, '').trim());
+                const idKey = toAsc(bridge.id.replace(/_(koprusu|viyaduk)$/i, '').replace(/_/g, ' ')).trim();
+                const idTokens = idKey.split(' ').filter(w => w.length >= 4);
+                if (combinedAscii.includes(cleanName) || (hasBridgeWord && idTokens.length > 0 && idTokens.every(t => combinedAscii.includes(t)))) {
                     return bridge;
                 }
             }

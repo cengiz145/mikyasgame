@@ -22,6 +22,8 @@
                 }
             }
             this._lastPassCount = undefined;
+            this._lastRefreshmentTime = 0;
+            this.lastHighTempWarningTime = 0;
         },
 
         /**
@@ -76,21 +78,22 @@
          */
         updateThermodynamics: function(game, deltaTime) {
             if (!game) return;
+            deltaTime = (typeof deltaTime === 'number' && !isNaN(deltaTime) && deltaTime > 0) ? Math.min(deltaTime, 0.1) : 0.016;
 
             // Varsayılan motor sıcaklığı, yağ basıncı, turbo, 24V akü ve kabin iklimlendirme başlatma
             if (typeof game.engineCoolantTemp !== 'number' || isNaN(game.engineCoolantTemp)) {
                 game.engineCoolantTemp = 89.0;
             }
-            if (typeof game.engineOilPressure !== 'number') {
+            if (typeof game.engineOilPressure !== 'number' || isNaN(game.engineOilPressure)) {
                 game.engineOilPressure = 4.8;
             }
-            if (typeof game.turboBoostBar !== 'number') {
+            if (typeof game.turboBoostBar !== 'number' || isNaN(game.turboBoostBar)) {
                 game.turboBoostBar = 0.0;
             }
-            if (typeof game.batteryVoltage !== 'number') {
+            if (typeof game.batteryVoltage !== 'number' || isNaN(game.batteryVoltage)) {
                 game.batteryVoltage = 24.4;
             }
-            const ambient = (typeof game.temperature === 'number') ? game.temperature : 18.0;
+            const ambient = (typeof game.temperature === 'number' && !isNaN(game.temperature)) ? game.temperature : 18.0;
             if (typeof game.busTemperature !== 'number' || isNaN(game.busTemperature)) {
                 game.busTemperature = 22.0;
             }

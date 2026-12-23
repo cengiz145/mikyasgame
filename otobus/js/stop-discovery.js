@@ -87,11 +87,14 @@ const StopDiscovery = {
         const activeDist = district || (typeof Game !== 'undefined' && Game.activeDistrict ? Game.activeDistrict : "Süleymanpaşa");
         const data = this.getDiscoveredData();
         const cleanName = stopName.trim();
+        const storageKey = (data[cleanName] && (!data[cleanName].district || data[cleanName].district === activeDist))
+            ? cleanName
+            : (!data[cleanName] ? cleanName : `${activeDist}::${cleanName}`);
 
-        const isNew = !data[cleanName];
+        const isNew = !data[storageKey];
 
         if (isNew) {
-            data[cleanName] = {
+            data[storageKey] = {
                 name: cleanName,
                 district: activeDist,
                 firstDiscoveredAt: Date.now(),
@@ -138,10 +141,10 @@ const StopDiscovery = {
                 DriverBadges.checkBadges({});
             }
         } else {
-            data[cleanName].visitCount = (data[cleanName].visitCount || 1) + 1;
+            data[storageKey].visitCount = (data[storageKey].visitCount || 1) + 1;
             this.saveDiscoveredData(data);
 
-            if (data[cleanName].visitCount === 3 && typeof audio !== 'undefined' && audio.speak) {
+            if (data[storageKey].visitCount === 3 && typeof audio !== 'undefined' && audio.speak) {
                 audio.speak(`${cleanName} durağına 3. seferiniz. Hat hakimiyeti pekişti!`);
             }
         }
@@ -213,6 +216,7 @@ const StopDiscovery = {
                 const info = discoveredMap[stopName];
 
                 const li = document.createElement('li');
+                li.className = 'nav-item';
                 li.style.padding = '12px 14px';
                 li.style.marginBottom = '8px';
                 li.style.borderRadius = '8px';
@@ -298,15 +302,18 @@ const StopDiscovery = {
             if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT' || (e.target && e.target.isContentEditable)) {
                 return;
             }
-            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
 
             if (e.key === 'k' || e.key === 'K') {
                 const titleScreen = document.getElementById('title-screen');
-                if (titleScreen && !titleScreen.classList.contains('hidden')) {
+                const baseScreen = document.getElementById('base-selection-menu');
+                const canOpenHere = (titleScreen && !titleScreen.classList.contains('hidden')) || (baseScreen && !baseScreen.classList.contains('hidden'));
+                if (canOpenHere) {
                     const anyOpenModal = document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)');
                     if (anyOpenModal) return;
                     const modal = document.getElementById('stop-collection-modal');
                     if (modal && modal.classList.contains('hidden')) {
+                        e.preventDefault();
                         const activeDist = (typeof Game !== 'undefined' && Game.activeDistrict) ? Game.activeDistrict : "Süleymanpaşa";
                         this.renderModal(activeDist);
                     }

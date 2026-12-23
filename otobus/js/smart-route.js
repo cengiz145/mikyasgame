@@ -680,6 +680,9 @@ const AkilliRotaSistemi = {
     },
 
     hesapla: function(neredenQuery, nereyeQuery) {
+        if (!neredenQuery || !nereyeQuery || !String(neredenQuery).trim() || !String(nereyeQuery).trim()) {
+            return { success: false, message: "Lütfen hem kalkış hem de varış durağını belirtin." };
+        }
         const currentCity = (typeof Game !== 'undefined' && Game.currentCity) ? Game.currentCity : "Tekirdağ";
         // Mahalle ve Ana Durak çözümlemesi
         const fromHub = this.resolveMahalleOrHub(neredenQuery);
@@ -1120,9 +1123,16 @@ const AkilliRotaSistemi = {
 
             if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
                 const isReverseDir = fromIdx > toIdx;
-                const subStops = isReverseDir
+                const rawSlice = isReverseDir
                     ? route.stops.slice(toIdx, fromIdx + 1).slice().reverse()
                     : route.stops.slice(fromIdx, toIdx + 1);
+                const subStops = rawSlice.map((st, idx, arr) => {
+                    const isLastStop = (idx === arr.length - 1);
+                    const legDist = isLastStop
+                        ? 0
+                        : (isReverseDir ? (arr[idx + 1].gercekMesafeSonraki || 0.8) : (st.gercekMesafeSonraki || 0.8));
+                    return Object.assign({}, st, { gercekMesafeSonraki: legDist });
+                });
                 const dist = subStops.reduce((sum, s) => sum + (s.gercekMesafeSonraki || 0), 0);
                 candidates.push({
                     route: route,
@@ -1149,7 +1159,10 @@ const AkilliRotaSistemi = {
             );
             if (interDistrict && interDistrict.stops && interDistrict.stops.length > 1) {
                 const isReverse = (interDistrict.destDistrict === d1 && interDistrict.originDistrict === d2);
-                const activeStops = isReverse ? [...interDistrict.stops].reverse() : interDistrict.stops;
+                const rawActive = isReverse ? [...interDistrict.stops].reverse() : interDistrict.stops;
+                const activeStops = rawActive.map((st, idx, arr) => Object.assign({}, st, {
+                    gercekMesafeSonraki: idx === arr.length - 1 ? 0 : (isReverse ? (arr[idx + 1].gercekMesafeSonraki || 3.5) : (st.gercekMesafeSonraki || 3.5))
+                }));
                 candidates.push({
                     route: interDistrict,
                     fromStop: activeStops[0].name,
@@ -1602,7 +1615,7 @@ const AkilliRotaSistemi = {
             popularStops.forEach(st => {
                 const pill = document.createElement('button');
                 pill.type = 'button';
-                pill.className = 'modern-btn';
+                pill.className = 'modern-btn nav-item';
                 pill.style.padding = '5px 10px';
                 pill.style.fontSize = '0.85rem';
                 pill.style.background = 'rgba(56,189,248,0.15)';
@@ -1687,6 +1700,7 @@ const AkilliRotaSistemi = {
         tabConfigs.forEach(tc => {
             const btn = document.getElementById(tc.id);
             if (btn) {
+                btn.classList.add('nav-item');
                 btn.addEventListener('click', () => {
                     if (typeof Game !== 'undefined' && Game.setActiveDistrict) {
                         Game.setActiveDistrict(tc.dist);
@@ -1694,11 +1708,20 @@ const AkilliRotaSistemi = {
                         localStorage.setItem('activeDistrict', tc.dist);
                         this.updateDistrictUI();
                     }
+                    const modal = document.getElementById('smart-route-modal');
+                    if (modal && !modal.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                        KeyboardNav.initForScreen();
+                    }
                     if (typeof audio !== 'undefined' && audio.speak) {
                         audio.speak(`Bölge değiştirildi: ${tc.name}. Sadece ${tc.name} mahalle ve durakları listeleniyor.`);
                     }
                 });
             }
+        });
+
+        ['btn-smart-modal-close', 'btn-smart-cancel', 'btn-smart-recommend', 'btn-smart-calculate', 'btn-velimese-quick-mode', 'btn-spasa-quick-mode', 'btn-saray-quick-mode', 'btn-saray-mahalle-mode'].forEach(bId => {
+            const b = document.getElementById(bId);
+            if (b) b.classList.add('nav-item');
         });
 
         const btnOpen = document.getElementById('btn-open-smart-route');
@@ -1726,11 +1749,16 @@ const AkilliRotaSistemi = {
             });
         }
 
+        const getSmartFromTo = () => {
+            const fromVal = (document.getElementById('smart-from-input') || {}).value || (document.getElementById('smart-from-select') || {}).value || '';
+            const toVal = (document.getElementById('smart-to-input') || {}).value || (document.getElementById('smart-to-select') || {}).value || '';
+            return { fromVal, toVal };
+        };
+
         const btnCalc = document.getElementById('btn-smart-calculate');
         if (btnCalc) {
             btnCalc.addEventListener('click', () => {
-                const fromVal = (document.getElementById('smart-from-input') || {}).value;
-                const toVal = (document.getElementById('smart-to-input') || {}).value;
+                const { fromVal, toVal } = getSmartFromTo();
                 this.baslat(fromVal, toVal);
             });
         }
@@ -1741,10 +1769,10 @@ const AkilliRotaSistemi = {
                 input.addEventListener('keydown', (e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
-                        const fromVal = (document.getElementById('smart-from-input') || {}).value;
-                        const toVal = (document.getElementById('smart-to-input') || {}).value;
+                        const { fromVal, toVal } = getSmartFromTo();
                         if (id === 'smart-from-input' && !toVal) {
-                            document.getElementById('smart-to-input').focus();
+                            const nextEl = document.getElementById('smart-to-input');
+                            if (nextEl) nextEl.focus();
                         } else {
                             this.baslat(fromVal, toVal);
                         }
@@ -1759,19 +1787,7 @@ if (typeof window !== 'undefined') {
     window.AkilliRotaSistemi = AkilliRotaSistemi;
 }
 if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            AkilliRotaSistemi.init();
-        });
-    } else {
-        AkilliRotaSistemi.init();
-    }
-}
-
-
-// Velimeşe 100 Sokak Hızlı Mod Butonu
-if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', () => {
+    const bindSmartQuickModes = () => {
         const btnV = document.getElementById('btn-velimese-quick-mode');
         if (btnV) {
             btnV.addEventListener('click', () => {
@@ -1787,13 +1803,7 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
-    });
-}
 
-
-// Süleymanpaşa Hızlı Mod Butonu
-if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', () => {
         const btnSp = document.getElementById('btn-spasa-quick-mode');
         if (btnSp) {
             btnSp.addEventListener('click', () => {
@@ -1808,12 +1818,7 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
-    });
-}
 
-// Saray 62 KM Direkt Ekspres Hızlı Mod Butonu
-if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', () => {
         const btnS = document.getElementById('btn-saray-quick-mode');
         if (btnS) {
             btnS.addEventListener('click', () => {
@@ -1829,15 +1834,11 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
-    });
-}
 
-// Saray Şehir İçi Sefer Modu Butonu
-if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', () => {
         const btnSm = document.getElementById('btn-saray-mahalle-mode');
         if (btnSm) {
             btnSm.addEventListener('click', () => {
+                if (typeof Game !== 'undefined' && !Game.hasPassedLevel10()) return;
                 const fromInput = document.getElementById('smart-from-input');
                 const toInput = document.getElementById('smart-to-input');
                 if (fromInput && toInput) {
@@ -1849,5 +1850,15 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
-    });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            AkilliRotaSistemi.init();
+            bindSmartQuickModes();
+        });
+    } else {
+        AkilliRotaSistemi.init();
+        bindSmartQuickModes();
+    }
 }

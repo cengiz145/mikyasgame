@@ -745,7 +745,8 @@ const DriverBadges = {
             requirement: 'Direksiyon başında toplam 30 dakika (1800 saniye) aktif sürüş mesaisini tamamlayın.',
             grantedTitleId: null,
             getProgress: (stats) => {
-                const cur = Math.floor((stats.totalDrivingSeconds || 0) / 60);
+                const fromSec = Math.floor((stats.totalDrivingSeconds || 0) / 60);
+                const cur = Math.max(Math.floor(stats.totalDrivingMinutes || 0), fromSec);
                 return { current: cur, target: 30, isCompleted: cur >= 30, percent: Math.min(100, Math.round((cur / 30) * 100)) };
             }
         }
@@ -773,10 +774,20 @@ const DriverBadges = {
     },
 
     saveBadgesData: function(data) {
+        const serialized = JSON.stringify(data);
         try {
-            localStorage.setItem(this.STORAGE_KEY, JSON.stringify(data));
+            localStorage.setItem(this.STORAGE_KEY, serialized);
         } catch (e) {
-            console.warn("Rozet verisi kaydedilemedi:", e);
+            if (typeof window !== 'undefined' && typeof window.purgeTransientLocalStorage === 'function') {
+                window.purgeTransientLocalStorage();
+                try {
+                    localStorage.setItem(this.STORAGE_KEY, serialized);
+                } catch (e2) {
+                    console.warn("Rozet verisi kaydedilemedi:", e2);
+                }
+            } else {
+                console.warn("Rozet verisi kaydedilemedi:", e);
+            }
         }
         if (typeof Game !== 'undefined' && typeof Game.saveData === 'function') {
             Game.saveData();
@@ -1609,11 +1620,17 @@ const DriverBadges = {
             audio.playSwitchClick();
         }
 
-        const opener = document.getElementById('btn-open-badges') || document.getElementById('btn-view-badges-results') || document.getElementById('card-driver-title');
-        if (opener) opener.focus();
-
         if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
             KeyboardNav.initForScreen();
+        }
+
+        const candidates = ['btn-open-badges', 'btn-view-badges-results', 'card-driver-title'];
+        for (const cId of candidates) {
+            const el = document.getElementById(cId);
+            if (el && !el.classList.contains('hidden') && !el.closest('.hidden')) {
+                try { el.focus(); } catch (e) {}
+                break;
+            }
         }
     },
 
@@ -1781,9 +1798,11 @@ const DriverBadges = {
                 li.style.listStyle = 'none';
 
                 const card = document.createElement('div');
-                card.className = 'glass-panel';
+                card.className = 'glass-panel nav-item';
+                card.setAttribute('role', 'button');
                 card.style.padding = '14px 18px';
                 card.style.borderRadius = '10px';
+                card.style.cursor = 'pointer';
                 card.style.transition = 'all 0.2s ease';
 
                 if (isUn) {
@@ -1949,6 +1968,7 @@ const DriverBadges = {
 
             const totalFiltered = filtered.length;
             const totalPages = Math.max(1, Math.ceil(totalFiltered / this.pageSize));
+            this._lastTotalPages = totalPages;
             if (this.currentPage > totalPages) this.currentPage = totalPages;
             if (this.currentPage < 1) this.currentPage = 1;
 
@@ -2072,23 +2092,38 @@ const DriverBadges = {
     },
 
     nextPage: function() {
+        const maxPages = this._lastTotalPages || 1;
+        if (this.currentPage >= maxPages) return;
         this.currentPage++;
         this.renderModal();
-        const notice = "Sayfa " + this.currentPage + " açıldı.";
+        const notice = "Sayfa " + this.currentPage + " / " + (this._lastTotalPages || this.currentPage) + " açıldı.";
         if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(notice);
         const listEl = document.getElementById('driver-badges-list');
         if (listEl) listEl.scrollTop = 0;
+        const btnNext = document.getElementById('btn-badge-next-page');
+        const btnPrev = document.getElementById('btn-badge-prev-page');
+        const restoreBtn = (btnNext && !btnNext.disabled) ? btnNext : ((btnPrev && !btnPrev.disabled) ? btnPrev : null);
+        if (restoreBtn && typeof KeyboardNav !== 'undefined' && Array.isArray(KeyboardNav.items)) {
+            const idx = KeyboardNav.items.indexOf(restoreBtn);
+            if (idx >= 0 && typeof KeyboardNav.setFocus === 'function') KeyboardNav.setFocus(idx, false);
+        }
     },
 
     prevPage: function() {
-        if (this.currentPage > 1) {
-            this.currentPage--;
-        }
+        if (this.currentPage <= 1) return;
+        this.currentPage--;
         this.renderModal();
-        const notice = "Sayfa " + this.currentPage + " açıldı.";
+        const notice = "Sayfa " + this.currentPage + " / " + (this._lastTotalPages || 1) + " açıldı.";
         if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(notice);
         const listEl = document.getElementById('driver-badges-list');
         if (listEl) listEl.scrollTop = 0;
+        const btnPrev = document.getElementById('btn-badge-prev-page');
+        const btnNext = document.getElementById('btn-badge-next-page');
+        const restoreBtn = (btnPrev && !btnPrev.disabled) ? btnPrev : ((btnNext && !btnNext.disabled) ? btnNext : null);
+        if (restoreBtn && typeof KeyboardNav !== 'undefined' && Array.isArray(KeyboardNav.items)) {
+            const idx = KeyboardNav.items.indexOf(restoreBtn);
+            if (idx >= 0 && typeof KeyboardNav.setFocus === 'function') KeyboardNav.setFocus(idx, false);
+        }
     },
 
     init: function() {
@@ -2191,12 +2226,14 @@ const DriverBadges = {
         document.addEventListener('keydown', (e) => {
             const modal = document.getElementById('driver-badges-modal');
             if (!modal || modal.classList.contains('hidden')) return;
+            const activeTag = document.activeElement ? (document.activeElement.tagName || '').toUpperCase() : '';
+            const inInput = (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable));
 
             if (e.key === 'Escape') {
                 this.closeModal();
-            } else if (e.key === ']') {
+            } else if (!inInput && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']') {
                 if (this.currentMainTab === 'achievements') this.nextPage();
-            } else if (e.key === '[') {
+            } else if (!inInput && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === '[') {
                 if (this.currentMainTab === 'achievements') this.prevPage();
             }
         });
