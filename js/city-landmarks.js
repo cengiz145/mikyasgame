@@ -6,7 +6,7 @@
    - Shift + P Kısayolu: Yakındaki simge noktanın adını anında tek kelime/cümleyle oku
    ========================================================================== */
 
-(function(window) {
+(function (window) {
     'use strict';
 
     // 81 İL VE TEKİRDAĞ ÖNEMLİ SİMGE NOKTALAR LİSTESİ
@@ -18,7 +18,7 @@
         { id: "tk_liman", name: "Ceyport Tekirdağ Uluslararası Limanı", city: "Tekirdağ", district: "Süleymanpaşa", keywords: ["liman", "iskele", "yat limanı"] },
         { id: "tk_otogar", name: "Tekirdağ Şehirlerarası Otobüs Terminali", city: "Tekirdağ", district: "Süleymanpaşa", keywords: ["otogar", "terminal", "otobüs terminali"] },
         { id: "tk_namik_kemal_ev", name: "Namık Kemal Evi", city: "Tekirdağ", district: "Süleymanpaşa", keywords: ["namık kemal", "namık kemal evi"] },
-        
+
         // Çorlu
         { id: "corlu_tren_gar", name: "Çorlu Tarihi Tren Garı", city: "Tekirdağ", district: "Çorlu", keywords: ["tren garı", "istasyon", "gar"] },
         { id: "corlu_devlet_hastane", name: "Çorlu Devlet Hastanesi", city: "Tekirdağ", district: "Çorlu", keywords: ["devlet hastanesi", "çorlu hastane"] },
@@ -32,10 +32,14 @@
         { id: "kapakli_meydan", name: "Kapaklı Kent Meydanı", city: "Tekirdağ", district: "Kapaklı", keywords: ["kapaklı meydan", "pınarça"] },
 
         // Ergene & Velimeşe
-        { id: "velimese_sanayi", name: "Velimeşe Sanayi Meydanı", city: "Tekirdağ", district: "Ergene", keywords: ["velimeşe", "bozacı", "sağlık mah"] },
-        
-        // Şarköy, Malkara, Saray, Muratlı, Hayrabolu, Marmaraereğlisi
-        { id: "sarkoy_iskele", name: "Şarköy Tarihi Sahil İskelesi", city: "Tekirdağ", district: "Şarköy", keywords: ["şarköy iskele", "sahil", "kordon"] },
+        { id: "ergene_belediye", name: "Ergene Marmaracık Cumhuriyet Meydanı", city: "Tekirdağ", district: "Ergene", keywords: ["marmaracık", "ergene belediye", "ulaş belde"] },
+        { id: "velimese_sanayi", name: "Velimeşe Organize Sanayi Meydanı", city: "Tekirdağ", district: "Velimeşe", altDistricts: ["Ergene"], keywords: ["velimeşe sanayi", "velimeşe osb", "bozacı", "velimeşe merkez"] },
+        { id: "velimese_gar", name: "Velimeşe Tarihi Tren İstasyonu", city: "Tekirdağ", district: "Velimeşe", altDistricts: ["Ergene"], keywords: ["velimeşe tren", "velimeşe istasyon"] },
+
+        // Şarköy, Malkara, Saray, Muratlı, Hayrabolu, Marmaraereğlisi, Uçmakdere
+        { id: "ucmakdere_cinar", name: "Uçmakdere Tarihi Çınaraltı ve Yamaç Paraşütü Tepesi", city: "Tekirdağ", district: "Süleymanpaşa", altDistricts: ["Şarköy"], keywords: ["uçmakdere", "nişantepe"] },
+        { id: "sarkoy_iskele", name: "Şarköy Tarihi Sahil İskelesi", city: "Tekirdağ", district: "Şarköy", keywords: ["şarköy iskele", "şarköy cumhuriyet", "şarköy sahil"] },
+        { id: "murefte_iskele", name: "Mürefte Tarihi Sahil İskelesi", city: "Tekirdağ", district: "Şarköy", keywords: ["mürefte", "hoşköy fener"] },
         { id: "malkara_meydan", name: "Malkara Hükümet Meydanı", city: "Tekirdağ", district: "Malkara", keywords: ["malkara meydan", "hükümet"] },
         { id: "saray_carsi", name: "Saray Tarihi Çarşısı", city: "Tekirdağ", district: "Saray", keywords: ["saray çarşı", "çamlık", "büyükyoncalı"] },
         { id: "muratli_gar", name: "Muratlı Tren İstasyonu", city: "Tekirdağ", district: "Muratlı", keywords: ["muratlı gar", "muratlı istasyon"] },
@@ -133,11 +137,37 @@
     const CityLandmarksEngine = {
         lastAnnouncedId: null,
         currentNearby: null,
+        _arrivalTimer: null,
+
+        normTr: function (str) {
+            if (!str) return "";
+            return String(str).replace(/İ/g, 'i').replace(/I/g, 'ı').replace(/[Ââ]/g, 'a').toLowerCase();
+        },
+
+        keywordMatchesStop: function (stopNorm, kw) {
+            const k = this.normTr(kw);
+            if (!k) return false;
+            if (k.includes(' ') || k.length >= 5) {
+                return stopNorm.includes(k);
+            }
+            // "gar", "sur", "asi", "gül" gibi kısa kelimelerde "otogar", "hastanesi", "gülistan" kazalarını önlemek için kelime sınırı kontrolü
+            const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(?:^|[^a-zçğıöşü0-9])${escaped}(?:$|[^a-zçğıöşü0-9])`).test(stopNorm);
+        },
+
+        resetForNewRoute: function () {
+            this.lastAnnouncedId = null;
+            this.currentNearby = null;
+            if (this._arrivalTimer) {
+                clearTimeout(this._arrivalTimer);
+                this._arrivalTimer = null;
+            }
+        },
 
         /**
          * Durağa henüz yaklaşırken rota hazırlığında çağrılır (SESLENDİRME YAPMAZ, sessizce hafızaya alır)
          */
-        prepareStop: function(cityName, districtName, stopName) {
+        prepareStop: function (cityName, districtName, stopName) {
             this.currentNearby = this.matchLandmark(cityName, districtName, stopName);
         },
 
@@ -145,58 +175,66 @@
          * Yalnızca durağa tam varılınca (arriveAtStop anında) çağrılır
          * Kural: Sadece yerin adını ekran okuyucu sesli okur. Bilgi/ders vermez.
          */
-        onArriveAtStop: function(cityName, districtName, stopName) {
+        onArriveAtStop: function (cityName, districtName, stopName) {
             const matched = this.matchLandmark(cityName, districtName, stopName);
             this.currentNearby = matched;
 
             if (matched && matched.id !== this.lastAnnouncedId) {
                 this.lastAnnouncedId = matched.id;
-                this.announceLandmark(matched);
+                this.announceLandmark(matched, true);
             }
         },
 
         /**
          * Geriye uyumluluk için durak kontrol fonksiyonu
          */
-        checkStopForLandmark: function(cityName, districtName, stopName) {
+        checkStopForLandmark: function (cityName, districtName, stopName) {
             this.onArriveAtStop(cityName, districtName, stopName);
         },
 
         /**
          * İl, ilçe ve durak adına göre simge noktayı eşleştirir
          */
-        matchLandmark: function(cityName, districtName, stopName) {
+        matchLandmark: function (cityName, districtName, stopName) {
             const city = cityName || "Tekirdağ";
-            const dist = (districtName || "").toLowerCase();
-            const sName = (stopName || "").toLowerCase();
+            const dist = this.normTr(districtName);
+            const sName = this.normTr(stopName);
+            if (!sName) return null;
 
             let matched = null;
-            // 1. Şehir + İlçe eşleşmesi
+            // 1. Şehir + İlçe eşleşmesi (altDistricts desteği dahil)
+            const distMatches = (l) => {
+                if (!l.district || !dist) return true;
+                if (this.normTr(l.district) === dist) return true;
+                if (Array.isArray(l.altDistricts) && l.altDistricts.some(ad => this.normTr(ad) === dist)) return true;
+                return false;
+            };
             for (let l of CITY_LANDMARKS) {
-                if (l.city && l.city !== city) continue;
-                if (l.district && dist && l.district.toLowerCase() !== dist) continue;
+                if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
+                if (!distMatches(l)) continue;
 
-                if (l.keywords && l.keywords.some(k => sName.includes(k))) {
+                if (l.keywords && l.keywords.some(k => this.keywordMatchesStop(sName, k))) {
                     matched = l;
                     break;
                 }
             }
 
-            // 2. Şehir bazlı genel eşleşme
-            if (!matched) {
+            // 2. İlçeler arası bir hatta (dist === 'ilçeler arası') sürerken şehir içi tüm ilçe simgelerini kontrol et
+            if (!matched && (dist === "ilçeler arası" || dist === "ilceler arasi" || dist === "all")) {
                 for (let l of CITY_LANDMARKS) {
-                    if (l.city && l.city !== city) continue;
-                    if (l.keywords && l.keywords.some(k => sName.includes(k))) {
+                    if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
+                    if (l.keywords && l.keywords.some(k => this.keywordMatchesStop(sName, k))) {
                         matched = l;
                         break;
                     }
                 }
             }
 
-            // 3. İsim içinde doğrudan il/nokta geçiyorsa
+            // 3. İsim içinde doğrudan simge nokta tam adı geçiyorsa
             if (!matched) {
                 for (let l of CITY_LANDMARKS) {
-                    if (sName.includes(l.name.toLowerCase())) {
+                    if (l.city && this.normTr(l.city) !== this.normTr(city)) continue;
+                    if (sName.includes(this.normTr(l.name))) {
                         matched = l;
                         break;
                     }
@@ -210,7 +248,7 @@
          * Kullanıcı kuralı: "Sadece gelince oraları ekran okuyucu sesli okusun. Bilgi vermesin."
          * Sadece yerin temiz adını anons eder; ansiklopedik rehberlik/bilgi vermez.
          */
-        announceLandmark: function(landmark) {
+        announceLandmark: function (landmark, fromStopArrival = false) {
             if (!landmark) return;
 
             const cleanName = landmark.name;
@@ -220,21 +258,36 @@
                 audio.updateNvdaLiveRegion("📍 " + cleanName);
             }
 
-            // Sesli okuma (TTS)
-            if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
-                audio.speak(cleanName);
-            }
-
             // Görsel HUD Toast bildirimi
             if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
                 UI.showToast("📍 " + cleanName, "info");
+            }
+
+            // Durak varış anonsunu yarıda kesmemek için varış anında kısa gecikmeyle veya doğrudan seslendir
+            if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
+                if (fromStopArrival) {
+                    if (this._arrivalTimer) clearTimeout(this._arrivalTimer);
+                    this._arrivalTimer = setTimeout(() => {
+                        this._arrivalTimer = null;
+                        const drvScr = (typeof document !== 'undefined') ? document.getElementById('driving-screen') : null;
+                        const stpScr = (typeof document !== 'undefined') ? document.getElementById('stop-screen') : null;
+                        const inGameplay = !drvScr || !drvScr.classList.contains('hidden') || !!(stpScr && !stpScr.classList.contains('hidden'));
+                        if (!inGameplay) return;
+                        const busyAnons = (typeof window !== 'undefined' && window.HumanNpcVoices && typeof window.HumanNpcVoices.isPlayingNow === 'function' && window.HumanNpcVoices.isPlayingNow());
+                        if (!busyAnons && typeof audio !== 'undefined' && typeof audio.speak === 'function') {
+                            audio.speak(cleanName);
+                        }
+                    }, 2600);
+                } else {
+                    audio.speak(cleanName);
+                }
             }
         },
 
         /**
          * Shift + P Kısayolu: Kaptan istediğinde yakındaki simge noktayı tek net isimle bildirir
          */
-        speakNearbyLandmark: function(game) {
+        speakNearbyLandmark: function (game) {
             if (this.currentNearby) {
                 const cleanName = this.currentNearby.name;
                 if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {

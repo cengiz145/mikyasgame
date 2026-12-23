@@ -8,7 +8,7 @@ class VoiceAssistant {
     constructor() {
         this.recognition = null;
         this.isListening = false;
-        this.isCopilotEnabled = (localStorage.getItem('copilot_enabled') !== 'false');
+        this.isCopilotEnabled = (localStorage.getItem('copilot_enabled') === 'true');
         this.currentStageFilter = 'lab'; // 'all', 1, 2, 3, 4, 'karne'
 
         // 4 Aşamada Toplam 12 Sade ve Pratik Sürüş Dersi (Tamamen Oyuncuya Oyunu Anlatan Dil)
@@ -21,9 +21,9 @@ class VoiceAssistant {
                 stage: 1,
                 stageName: '1. Bölüm: Direksiyon Başına Geçiş',
                 title: 'Aracı Kullanırken Dikkat Edilmesi Gereken Kavramlar (9 Hayati Kavram)',
-                keys: 'F2 veya Shift+K (Sözlük), B (Retarder), U (Rampa), Space (İmdat Freni), PageUp/PageDown (Kapılar), T (Telsiz)',
+                keys: 'F2 veya Shift+K (Sözlük), B (Retarder), U (Rampa), Shift+Boşluk (İmdat Freni), PageUp/PageDown (Kapılar), T (Telsiz)',
                 tip: 'Otobüs kullanırken bilmen gereken 9 kavram: Retarder, Kneeling, Rampa, Havalı Fren, İmdat, Kapı Emniyet Kilidi, Radyatör Fanı, Zirve Saatler ve Telsiz.',
-                speech: 'Aracı kullanırken dikkat edilmesi gereken dokuz temel kavram şunlardır: Birincisi Retarder: Yokuş aşağı inerken B tuşuyla devreye aldığın şanzıman frenidir, balatalara dokunmadan otobüsü yavaşlatır ve fren balatalarının aşırı ısınıp frenin şişmesini yani tutmaz hale gelmesini önler. İkincisi Kneeling: Durakta yaşlı ve çocuklu yolcuların rahat binmesi için otobüsün sağ körük havasını tahliye ederek kaldırıma doğru sekiz santim yatmasıdır. Üçüncüsü Engelli Rampası: U tuşuyla açılan tekerlekli sandalye rampasıdır, rampa açıkken güvenlik kilidi devreye girer ve araç kilitlenir. Dördüncüsü Pnömatik Havalı Fren: Ağır vasıtayı durduran yüksek basınçlı hava tanklarıdır; frene sürekli peş peşe basıp pompalarsanız hava biter. Beşincisi İmdat Freni: Boşluk tuşuyla çekilen mekanik yaylı el frenidir, hava kaçağı olsa dahi aracı kilitler. Altıncısı Kapı Fren Emniyet Kilidi: Kapılar veya rampa açıkken otobüsün gaz yememesi ve hareket etmemesidir. Yedincisi Hidrostatik Radyatör Fanı: Dik tırmanışta motor hararet yapıp doksan beş dereceyi geçince devreye giren dev soğutma pervanesidir. Sekizincisi Yoğun Zirve Saat Dinamiği: Sabah ve akşam mesai çıkışlarında yolcu sayısının ve otobüs ağırlığının iki katına çıkmasıdır. Dokuzuncusu Telsiz Dispeçer Anonsları: T tuşuna basarak filo amirliğiyle haberleşmenizdir. Bu kavramların tüm detayları ve açıklamaları için dilediğiniz an F2 veya Shift K tuşuna basabilirsiniz.'
+                speech: 'Aracı kullanırken dikkat edilmesi gereken dokuz temel kavram şunlardır: Birincisi Retarder: Yokuş aşağı inerken B tuşuyla devreye aldığın şanzıman frenidir, balatalara dokunmadan otobüsü yavaşlatır ve fren balatalarının aşırı ısınıp frenin şişmesini yani tutmaz hale gelmesini önler. İkincisi Kneeling: Durakta yaşlı ve çocuklu yolcuların rahat binmesi için kapılar açıldığında otobüsün sağ körük havasını tahliye ederek kaldırıma doğru sekiz santim otomatik yatmasıdır. Üçüncüsü Engelli Rampası: U tuşuyla açılan tekerlekli sandalye rampasıdır, rampa açıkken güvenlik kilidi devreye girer ve araç kilitlenir. Dördüncüsü Pnömatik Havalı Fren: Ağır vasıtayı durduran yüksek basınçlı hava tanklarıdır; frene sürekli peş peşe basıp pompalarsanız hava biter. Beşincisi İmdat Freni: Shift ve Boşluk tuşlarıyla çekilen mekanik yaylı park frenidir, hava kaçağı olsa dahi aracı kilitler. Altıncısı Kapı Fren Emniyet Kilidi: Kapılar veya rampa açıkken otobüsün gaz yememesi ve hareket etmemesidir. Yedincisi Hidrostatik Radyatör Fanı: Dik tırmanışta motor hararet yapıp doksan beş dereceyi geçince devreye giren dev soğutma pervanesidir. Sekizincisi Yoğun Zirve Saat Dinamiği: Sabah ve akşam mesai çıkışlarında yolcu sayısının ve otobüs ağırlığının iki katına çıkmasıdır. Dokuzuncusu Telsiz Dispeçer Anonsları: T tuşuna basarak filo amirliğiyle haberleşmenizdir. Bu kavramların tüm detayları ve açıklamaları için dilediğiniz an F2 veya Shift K tuşuna basabilirsiniz.'
             },
             // 1. BÖLÜM: DİREKSİYON BAŞINA GEÇİŞ
             {
@@ -80,9 +80,9 @@ class VoiceAssistant {
                 stage: 2,
                 stageName: '2. Bölüm: Yolcularımız ve Duraklar',
                 title: '4. Tekerlekli Sandalyeli Yolcular ve Rampa',
-                keys: 'K (Otobüsü Sağa Yatır), U (Engelli Rampası)',
-                tip: 'Tekerlekli sandalyeli yolcu görünce rampayı aç, yolcu binince kapat.',
-                speech: 'Durakta tekerlekli sandalyeli veya yaşlı bir yolcumuz bekliyorsa oyun sana haber verir. Durup kapıyı açtıktan sonra K tuşuna basarak otobüsü kaldırıma doğru eğebilirsin. U tuşuna basınca rampa açılır ve yolcumuz biner. Yolcumuz binince tekrar U tuşuna basıp rampayı kapatırsın ve yola devam edersin.'
+                keys: 'Kapı Açılınca Otomatik Yana Yatma (Kneeling), U (Engelli Rampası)',
+                tip: 'Tekerlekli sandalyeli yolcu görünce kapıyı açıp U tuşuyla rampayı indir, yolcu binince kapat.',
+                speech: 'Durakta tekerlekli sandalyeli veya yaşlı bir yolcumuz bekliyorsa oyun sana haber verir. Durup kapıyı açtığında otobüs kaldırıma doğru otomatik olarak eğilir. U tuşuna basınca rampa açılır ve yolcumuz biner. Yolcumuz binince tekrar U tuşuna basıp rampayı kapatırsın ve yola devam edersin.'
             },
             {
                 id: 'bumps',
@@ -228,11 +228,12 @@ class VoiceAssistant {
             if (this.isTutorialModalOpen() && this.currentStageFilter === 'lab') {
                 const currentStep = (this.guidedSteps && this.guidedSteps[this.guidedStep - 1]) ? this.guidedSteps[this.guidedStep - 1] : null;
                 if (currentStep && !currentStep.isGraduation) {
+                    if (!e.key || e.ctrlKey || e.altKey || e.metaKey) return;
                     const k = e.key.toLowerCase();
                     const isTarget = (k === currentStep.targetKey) || (currentStep.altTargetKey && k === currentStep.altTargetKey);
-                    
-                    // Tab, Shift, Alt, Ctrl gibi gezinme tuşlarına dokunma
-                    if (['tab', 'shift', 'control', 'alt', 'escape', 'f1', 'enter'].includes(k)) {
+
+                    // Menü/sekme gezinme (Sağ/Sol Ok) ve yardımcı sistem tuşlarına dokunma
+                    if (!isTarget && ['tab', 'shift', 'control', 'alt', 'meta', 'escape', 'f1', 'f2', 'f3', 'enter', 'arrowleft', 'arrowright', 'insert', 'capslock', 'numlock', 'scrolllock', 'contextmenu'].includes(k)) {
                         return;
                     }
 
@@ -496,7 +497,9 @@ class VoiceAssistant {
                 ⚡ <strong>Hızlı Kaptan Kısayolları:</strong> 
                 <strong>B:</strong> Retarder Kolu (1-5 Kademe) • 
                 <strong>Shift + B:</strong> Retarder Kapat • 
-                <strong>Space:</strong> İmdat Freni / Kontak • 
+                <strong>Space / M:</strong> Motor Kontak • 
+                <strong>Shift + Space:</strong> İmdat / Park Freni • 
+                <strong>K:</strong> Klima • 
                 <strong>PageUp / PageDown:</strong> Ön / Arka Kapı & İnterlok • 
                 <strong>U:</strong> Engelli Rampası • 
                 <strong>Shift + R:</strong> Telemetri & Zirve Saat • 
@@ -525,7 +528,7 @@ class VoiceAssistant {
             <div style="background: rgba(0,0,0,0.3); border-radius: 10px; padding: 14px; margin-bottom: 14px; border: 1px solid rgba(6, 182, 212, 0.35);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <h4 style="color: #22d3ee; margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                        <span>📐</span> <span>2. Kneeling (Kaldırıma Sağa Yatma / Körük Çökertme) - [ Otomatik / K ]</span>
+                        <span>📐</span> <span>2. Kneeling (Kaldırıma Sağa Yatma / Körük Çökertme) - [ Kapı Açılınca Otomatik ]</span>
                     </h4>
                     <button class="modern-btn btn-read-section nav-item" data-text="İkinci Kavram: Kneeling yani Kaldırıma Sağa Yatma. Ne işe yarar? Durakta bekleyen yaşlı, çocuk ve engelli yolcular için otobüsün sağ havalı körüklerinin havası boşaltılır ve araç kaldırıma doğru sekiz santimetre yatar. Neden vardır? Yüksek basamak yolcuların düşmesine veya zorlanmasına yol açar; basamak yüksekliği sıfırlanır. Nasıl kullanılır? Durakta durup kapıyı açtığınızda otomatik yatar; kapılar kapanıp gaza basıldığında kompresör körükleri şişirip aracı normal sürüş yüksekliğine kaldırır." style="padding: 4px 10px; background: rgba(6,182,212,0.2); border: 1px solid #06b6d4; color: #a5f3fc; font-size: 0.8rem; border-radius: 6px; cursor: pointer;">▶ Dinle</button>
                 </div>
@@ -570,14 +573,14 @@ class VoiceAssistant {
             <div style="background: rgba(0,0,0,0.3); border-radius: 10px; padding: 14px; margin-bottom: 14px; border: 1px solid rgba(239, 68, 68, 0.35);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <h4 style="color: #f87171; margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                        <span>🅿️</span> <span>5. İmdat Freni / Park Freni - Kısayol: [ Space / Boşluk ]</span>
+                        <span>🅿️</span> <span>5. İmdat Freni / Park Freni - Kısayol: [ Shift + Boşluk ]</span>
                     </h4>
-                    <button class="modern-btn btn-read-section nav-item" data-text="Beşinci Kavram: İmdat Freni ve Park Freni. Ne işe yarar? Otobüs dururken veya park halindeyken tekerlekleri mekanik çelik yaylarla kilitleyerek kaymayı önler. Neden vardır? Havalı frenlerde hava kaçağı olsa bile imdat freni hava basıncıyla değil içine sıkıştırılmış dev çelik yayların gerilimiyle tutar; araçta hiç hava kalmasa dahi otobüs yokuş aşağı kayamaz. Nasıl kullanılır? Durakta durduğunuzda veya son durakta Boşluk tuşuna basarak imdat frenini çekiniz; kalkış yapmadan önce tekrar basarak serbest bırakınız." style="padding: 4px 10px; background: rgba(239,68,68,0.2); border: 1px solid #ef4444; color: #fca5a5; font-size: 0.8rem; border-radius: 6px; cursor: pointer;">▶ Dinle</button>
+                    <button class="modern-btn btn-read-section nav-item" data-text="Beşinci Kavram: İmdat Freni ve Park Freni. Ne işe yarar? Otobüs dururken veya park halindeyken tekerlekleri mekanik çelik yaylarla kilitleyerek kaymayı önler. Neden vardır? Havalı frenlerde hava kaçağı olsa bile imdat freni hava basıncıyla değil içine sıkıştırılmış dev çelik yayların gerilimiyle tutar; araçta hiç hava kalmasa dahi otobüs yokuş aşağı kayamaz. Nasıl kullanılır? Durakta durduğunuzda veya son durakta Shift ve Boşluk tuşlarına basarak imdat frenini çekiniz; kalkış yapmadan önce tekrar Shift ve Boşluk ile serbest bırakınız. Boşluk tuşu tek başına motor kontağını açıp kapatır." style="padding: 4px 10px; background: rgba(239,68,68,0.2); border: 1px solid #ef4444; color: #fca5a5; font-size: 0.8rem; border-radius: 6px; cursor: pointer;">▶ Dinle</button>
                 </div>
                 <div style="color: #cbd5e1; font-size: 0.88rem; line-height: 1.5;">
                     • <strong>📌 Ne İşe Yarar?:</strong> Otobüs park halindeyken veya yolcu alırken tekerlekleri mekanik yay kuvvetiyle sabitler.<br>
                     • <strong>🛡️ Neden Hayatidir?:</strong> Sistemde hava kaçağı olsa bile dev çelik yaylar tekerlekleri mekanik kilitler, araç asla geriye kaymaz.<br>
-                    • <strong>🎮 Nasıl Kullanılır?:</strong> <strong>Boşluk (Space)</strong> tuşuna basarak çekilir veya indirilir.
+                    • <strong>🎮 Nasıl Kullanılır?:</strong> <strong>Shift + Boşluk (Shift + Space)</strong> tuşlarına basarak çekilir veya indirilir (tek başına <strong>Boşluk / M</strong> motoru çalıştırır veya durdurur).
                 </div>
             </div>
 
@@ -670,11 +673,30 @@ class VoiceAssistant {
         if (btnDict) {
             btnDict.addEventListener('click', () => {
                 if (typeof BusConceptGuide !== 'undefined' && typeof BusConceptGuide.openModal === 'function') {
+                    this.closeTutorialModal();
                     BusConceptGuide.openModal();
                 } else if (typeof audio !== 'undefined' && audio.speak) {
                     audio.speak("F2 veya Shift K tuşuna basarak Başucu Sözlüğünü açabilirsiniz.");
                 }
             });
+        }
+
+        // Tüm Mekanik Rehberini Baştan Sona Oku Butonu
+        const btnReadAllDoc = container.querySelector('#btn-read-all-mechanics-doc');
+        if (btnReadAllDoc) {
+            btnReadAllDoc.addEventListener('click', () => {
+                const allTexts = Array.from(container.querySelectorAll('.btn-read-section'))
+                    .map(b => b.getAttribute('data-text'))
+                    .filter(Boolean);
+                if (allTexts.length > 0 && typeof audio !== 'undefined' && audio.speak) {
+                    if (audio.stopAllSoundEffects) audio.stopAllSoundEffects();
+                    audio.speak(allTexts.join(' '));
+                }
+            });
+        }
+
+        if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+            KeyboardNav.initForScreen();
         }
     }
 
@@ -1089,6 +1111,10 @@ class VoiceAssistant {
                 }
             });
         });
+
+        if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+            KeyboardNav.initForScreen();
+        }
     }
 
     initGuidedLab() {
@@ -1178,34 +1204,40 @@ class VoiceAssistant {
             },
             {
                 step: 4,
-                soundDuration: 2000,
-                title: "4. Adım: Otobüsü Sağa Eğme (Kaldırıma Yaklaştırma)",
-                tip: "Yaşlı ve engelli yolcular basamağa rahat çıksın diye otobüsü sağa eğiyoruz.",
-                instruction: "Durakta yaşlı bir yolcumuz bekliyor. Otobüsü kaldırıma doğru eğmek için klavyeden K tuşuna basınız.",
-                targetKey: "k",
-                soundName: "🦼 Kneeling Süspansiyon Yana Yatış Tıslaması",
+                soundDuration: 2200,
+                title: "4. Adım: Ön Kapıyı Açma ve Yana Yatma (PageUp)",
+                tip: "Ön kapıyı açtığınızda otobüs kaldırıma otomatik eğilir (Kneeling) ve bekleyen yolcular kart okutup biner.",
+                instruction: "Durakta bekleyen yolcuların binmesi ve otobüsün kaldırıma eğilmesi için klavyeden PageUp (Sayfa Yukarı) tuşuna basarak ön kapıyı açınız.",
+                targetKey: "pageup",
+                soundName: "🚪 Ön Kapı Pnömatik Açılışı, Kneeling & 💳 Akbil Bip Sesi",
                 playSound: () => {
                     if (typeof audio !== 'undefined') {
-                        if (audio.playKneeling) audio.playKneeling(true);
-                        else if (audio.playKneelingSound) audio.playKneelingSound();
+                        if (audio.playKneelingSound) audio.playKneelingSound();
+                        else if (audio.playKneeling) audio.playKneeling(true);
+                        if (audio.playDoorOpenWithAkbil) audio.playDoorOpenWithAkbil();
+                        else {
+                            if (audio.playDoorOpen) audio.playDoorOpen();
+                            setTimeout(() => { if (audio.playAkbilTam) audio.playAkbilTam(); }, 750);
+                        }
                     }
                 },
-                actionBtnText: "⬇️ Otobüsü Sağa Eğ (K)",
-                actionBtnStyle: "background: linear-gradient(135deg, #0284c7, #0369a1); border: 1.5px solid #38bdf8;",
-                successFeedback: "Aferin çok doğru! Hava körükleri tıslayarak otobüs yana yattı, basamak kaldırım seviyesine indi.",
-                failFeedback: "Otobüsü eğmek için lütfen K tuşuna basınız. Tekrar dene!",
+                actionBtnText: "🚪 Ön Kapıyı Aç (PageUp / Sayfa Yukarı)",
+                actionBtnStyle: "background: linear-gradient(135deg, #7c3aed, #6d28d9); border: 1.5px solid #a78bfa;",
+                successFeedback: "Aferin çok doğru! Ön kapı açıldı, körükler otobüsü kaldırıma eğdi ve yolcular kartlarını okutup bindi.",
+                failFeedback: "Ön kapıyı açmak için lütfen PageUp (Sayfa Yukarı) tuşuna basınız.",
                 execute: () => {
                     const s = this.guidedSteps[3];
                     if (s && s.playSound) s.playSound();
+                    this.labFrontDoor = true;
                     this.labKneeling = true;
                 }
             },
             {
                 step: 5,
                 soundDuration: 2200,
-                title: "5. Adım: Engelli Rampasını Açma",
-                tip: "Tekerlekli sandalyeli yolcumuzun binmesi için rampayı açıyoruz.",
-                instruction: "Tekerlekli sandalyeli yolcumuzun rahatça binmesi için klavyeden U tuşuna basarak rampayı açınız.",
+                title: "5. Adım: Engelli Rampasını Açma (U)",
+                tip: "Ön kapı açıkken tekerlekli sandalyeli yolcumuzun binmesi için rampayı açıyoruz.",
+                instruction: "Durakta tekerlekli sandalyeli yolcumuz bekliyor. Rahatça binmesi için klavyeden U tuşuna basarak engelli rampasını açınız.",
                 targetKey: "u",
                 soundName: "🛹 Freesound Hidrolik Rampa İniş & Kaldırım Klankı",
                 playSound: () => {
@@ -1216,7 +1248,7 @@ class VoiceAssistant {
                 },
                 actionBtnText: "🛹 Engelli Rampasını Aç (U)",
                 actionBtnStyle: "background: linear-gradient(135deg, #d97706, #b45309); border: 1.5px solid #facc15;",
-                successFeedback: "Harikasın! Rampa hidrolik sesle indi ve kaldırıma kilitlendi. Yolcumuz bindi: Çok teşekkür ederim kaptanım!",
+                successFeedback: "Harikasın! Rampa hidrolik sesle indi ve kaldırıma kilitlendi. Yolcumuz güvenle bindi: Çok teşekkür ederim kaptanım!",
                 failFeedback: "Rampayı açmak için lütfen U tuşuna basınız.",
                 execute: () => {
                     const s = this.guidedSteps[4];
@@ -1227,9 +1259,9 @@ class VoiceAssistant {
             {
                 step: 6,
                 soundDuration: 2200,
-                title: "6. Adım: Rampayı Geri Kapatma",
-                tip: "Yolcumuz bindi, sefere devam etmek için rampayı geri topluyoruz.",
-                instruction: "Yolcumuz bindi. Tekrar yola çıkabilmek için lütfen tekrar U tuşuna basarak rampayı kapatınız.",
+                title: "6. Adım: Rampayı Geri Kapatma (U)",
+                tip: "Yolcumuz bindi, rampa açıkken otobüs hareket edemeyeceği için rampayı geri topluyoruz.",
+                instruction: "Tekerlekli sandalyeli yolcumuz bindi. Güvenlik kilidini açmak için tekrar U tuşuna basarak rampayı kapatınız.",
                 targetKey: "u",
                 soundName: "⬆️ Freesound Rampa Toplanma & Şasi Kilidi",
                 playSound: () => {
@@ -1238,65 +1270,64 @@ class VoiceAssistant {
                         else if (audio.playRamp) audio.playRamp(false);
                     }
                 },
-                actionBtnText: "⬆️ Rampayı Kapat ve Otobüsü Doğrult (U)",
+                actionBtnText: "⬆️ Rampayı Kapat (U)",
                 actionBtnStyle: "background: linear-gradient(135deg, #475569, #334155); border: 1.5px solid #94a3b8;",
-                successFeedback: "Çok güzel! Rampa motorla toplanıp şasiye kilitlendi ve körükler otobüsü doğrulttu.",
+                successFeedback: "Çok güzel! Rampa motorla toplanıp şasiye kilitlendi.",
                 failFeedback: "Rampayı kapatmak için lütfen tekrar U tuşuna basınız.",
                 execute: () => {
                     const s = this.guidedSteps[5];
                     if (s && s.playSound) s.playSound();
                     this.labRampOpen = false;
-                    this.labKneeling = false;
                 }
             },
             {
                 step: 7,
-                soundDuration: 2200,
-                title: "7. Adım: Ön Kapıyı Açma (Yolcuları Alma)",
-                tip: "Durakta bekleyen diğer yolcuların binmesi için ön kapıyı açıyoruz.",
-                instruction: "Duraktaki diğer yolcuların binmesi için klavyeden PageUp (Sayfa Yukarı) tuşuna basarak ön kapıyı açınız.",
-                targetKey: "pageup",
-                soundName: "🚪 Ön Kapı Pnömatik Açılışı & 💳 Akbil Bip Sesi",
+                soundDuration: 2000,
+                title: "7. Adım: Arka Kapıyı Açma (İnecek Yolcular - PageDown)",
+                tip: "Duracak zili çaldığında veya son durakta inecek yolcular için arka kapıyı açıyoruz.",
+                instruction: "İnecek yolcuların güvenle inmesi için klavyeden PageDown (Sayfa Aşağı) tuşuna basarak arka kapıyı açınız.",
+                targetKey: "pagedown",
+                soundName: "🚪 Arka Kapı Pnömatik Açılışı & Yolcu İnişi",
                 playSound: () => {
                     if (typeof audio !== 'undefined') {
-                        if (audio.playDoorOpenWithAkbil) audio.playDoorOpenWithAkbil();
-                        else {
-                            if (audio.playDoorOpen) audio.playDoorOpen();
-                            setTimeout(() => { if (audio.playAkbilTam) audio.playAkbilTam(); }, 750);
-                        }
+                        if (audio.playPneumaticDoorOpen) audio.playPneumaticDoorOpen();
+                        else if (audio.playDoorOpen) audio.playDoorOpen();
                     }
                 },
-                actionBtnText: "🚪 Ön Kapıyı Aç (PageUp / Sayfa Yukarı)",
-                actionBtnStyle: "background: linear-gradient(135deg, #7c3aed, #6d28d9); border: 1.5px solid #a78bfa;",
-                successFeedback: "Aferin doğru yaptın! Pnömatik kapı açıldı, yolcular kartlarını okutup bindi.",
-                failFeedback: "Ön kapıyı açmak için lütfen PageUp (Sayfa Yukarı) tuşuna basınız.",
+                actionBtnText: "🚪 Arka Kapıyı Aç (PageDown / Sayfa Aşağı)",
+                actionBtnStyle: "background: linear-gradient(135deg, #0284c7, #0369a1); border: 1.5px solid #38bdf8;",
+                successFeedback: "Harika! Arka kapı açıldı ve inecek yolcular teşekkür ederek indi.",
+                failFeedback: "Arka kapıyı açmak için lütfen PageDown (Sayfa Aşağı) tuşuna basınız.",
                 execute: () => {
                     const s = this.guidedSteps[6];
                     if (s && s.playSound) s.playSound();
-                    this.labFrontDoor = true;
+                    this.labRearDoor = true;
                 }
             },
             {
                 step: 8,
                 soundDuration: 1800,
-                title: "8. Adım: Ön Kapıyı Kapatma",
-                tip: "Yolcular bindi, güvenle sürmek için kapıyı kapatıyoruz.",
-                instruction: "Yolcular bindi. Yola çıkmak için lütfen tekrar PageUp (Sayfa Yukarı) tuşuna basarak kapıyı kapatınız.",
+                title: "8. Adım: Kapıları Kapatma (PageUp / PageDown)",
+                tip: "Biniş ve inişler tamamlandı; güvenle yola çıkmak için kapıları kapatıyoruz (Klima/Kalorifer için sürüşte K tuşunu kullanabilirsiniz).",
+                instruction: "Yolcular bindi ve indi. Yola çıkmak için lütfen PageUp veya PageDown tuşuna basarak kapıları kapatınız.",
                 targetKey: "pageup",
-                soundName: "🔒 Ön Kapı Pnömatik Kapanış & Kauçuk Fitil",
+                altTargetKey: "pagedown",
+                soundName: "🔒 Kapı Pnömatik Kapanış & Kauçuk Fitil",
                 playSound: () => {
                     if (typeof audio !== 'undefined' && audio.playDoorClose) {
                         audio.playDoorClose();
                     }
                 },
-                actionBtnText: "🔒 Ön Kapıyı Kapat (PageUp / Sayfa Yukarı)",
+                actionBtnText: "🔒 Kapıları Kapat (PageUp / PageDown)",
                 actionBtnStyle: "background: linear-gradient(135deg, #475569, #334155); border: 1.5px solid #94a3b8;",
-                successFeedback: "Tebrikler! Kapılar hava sesiyle kapandı ve kilitlendi, artık güvenle sürebilirsin.",
-                failFeedback: "Kapıyı kapatmak için lütfen PageUp (Sayfa Yukarı) tuşuna basınız.",
+                successFeedback: "Tebrikler! Kapılar hava sesiyle kapandı, otobüs doğruldu ve kilitlendi, artık güvenle sürebilirsin.",
+                failFeedback: "Kapıları kapatmak için lütfen PageUp veya PageDown tuşuna basınız.",
                 execute: () => {
                     const s = this.guidedSteps[7];
                     if (s && s.playSound) s.playSound();
                     this.labFrontDoor = false;
+                    this.labRearDoor = false;
+                    this.labKneeling = false;
                 }
             },
             {
@@ -1348,15 +1379,15 @@ class VoiceAssistant {
             labContainer.innerHTML = `
                 <div style="background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(2, 132, 199, 0.35)); border: 2px solid #38bdf8; border-radius: 14px; padding: 26px; text-align: center; box-shadow: 0 0 30px rgba(56, 189, 248, 0.25);">
                     <div style="font-size: 3.8rem; margin-bottom: 8px;">🏆</div>
-                    <span style="font-size: 0.9rem; color: #38bdf8; text-transform: uppercase; letter-spacing: 2px; font-weight: bold;">TEBRİKLER ŞOFÖR KARDEŞİM!</span>
+                    <span style="font-size: 0.9rem; color: #38bdf8; text-transform: uppercase; letter-spacing: 2px; font-weight: bold;">TEBRİKLER KAPTANIM!</span>
                     <h3 style="color: #ffffff; font-size: 1.8rem; margin: 6px 0 12px 0;">🎉 Bütün Kontrolleri Öğrendin!</h3>
                     
                     <div style="background: rgba(56, 189, 248, 0.12); border: 1.5px solid #38bdf8; border-radius: 10px; padding: 16px; margin: 16px auto; max-width: 580px; text-align: left;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
                             <span style="font-size: 2rem;">🚍</span>
                             <div>
-                                <strong style="color: #38bdf8; font-size: 1.15rem; display: block;">Artık Gerçek Bir Otobüs Şoförüsün!</strong>
-                                <span style="color: #cbd5e1; font-size: 0.9rem;">Motoru çalıştırmayı, yumuşak durmayı, kapıları ve engelli rampasını öğrendin.</span>
+                                <strong style="color: #38bdf8; font-size: 1.15rem; display: block;">Artık Gerçek Bir Otobüs Kaptanısın!</strong>
+                                <span style="color: #cbd5e1; font-size: 0.9rem;">Motoru çalıştırmayı, yumuşak durmayı, ön/arka kapıları ve engelli rampasını öğrendin.</span>
                             </div>
                         </div>
                         <p style="color: #f1f5f9; font-size: 0.95rem; line-height: 1.5; margin: 8px 0 0 0;">
@@ -1528,6 +1559,7 @@ class VoiceAssistant {
         // KULLANICI KURALI:
         // "ses bittiğinde bir sonraki adıma geçerken sesi kapat. eğitim okunurken sesler sussun ki ekran okuyucuyla eğitimi tamamlamak kolay olsun."
         this.stepTransitionTimeout = setTimeout(() => {
+            if (!this.isTutorialModalOpen() || this.currentStageFilter !== 'lab') return;
             // Ses bittiğinde, bir sonraki adıma geçmeden hemen önce TÜM SESLERİ KAPAT!
             if (typeof audio !== 'undefined' && audio.stopAllSoundEffects) {
                 audio.stopAllSoundEffects();
@@ -1541,6 +1573,7 @@ class VoiceAssistant {
             if (nextStep && !nextStep.isGraduation && typeof audio !== 'undefined') {
                 // Ekran okuyucu (NVDA vb.) sessizlik içinde talimatı net bir şekilde okusun
                 setTimeout(() => {
+                    if (!this.isTutorialModalOpen() || this.currentStageFilter !== 'lab') return;
                     if (audio.speak) audio.speak(nextStep.instruction);
                     if (audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(nextStep.instruction);
                 }, 200);
@@ -1558,7 +1591,7 @@ class VoiceAssistant {
 
         if (typeof audio !== 'undefined') {
             if (audio.playWarning) {
-                try { audio.playWarning(); } catch(e) {}
+                try { audio.playWarning(); } catch (e) { }
             }
             if (audio.speak) audio.speak(currentStep.failFeedback);
             if (audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(currentStep.failFeedback);
@@ -1674,7 +1707,7 @@ class VoiceAssistant {
     // --- EĞİTİMDE TARİF EDİLEN SESLERİ BİREBİR ÇALMA SİSTEMİ ---
     playLessonSoundEffect(lessonId) {
         if (typeof audio === 'undefined') return;
-        switch(lessonId) {
+        switch (lessonId) {
             case 'driving':
                 // 1. Motor marş + rölanti, ardından gaz ve fren
                 if (audio.playEngineStartPreview) audio.playEngineStartPreview(2.4);
@@ -1771,10 +1804,11 @@ class VoiceAssistant {
         if (!lesson) return;
         if (typeof audio !== 'undefined') {
             audio.stopSpeech();
-            // KULLANICI KURALI: Eğitim okunurken sesler sussun ki ekran okuyucuyla eğitimi tamamlamak kolay olsun
             if (audio.stopAllSoundEffects) audio.stopAllSoundEffects();
             const fullText = `${lesson.stageName}. ${lesson.title}. ${lesson.speech}`;
-            audio.speak(fullText);
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playAcademyLesson(lesson.id, fullText))) {
+                audio.speak(fullText);
+            }
             if (typeof UI !== 'undefined' && UI.showToast) {
                 UI.showToast(`📖 ${lesson.title}`, 'info');
             }
@@ -1786,6 +1820,13 @@ class VoiceAssistant {
         if (audio.playSelect) audio.playSelect();
         audio.stopSpeech();
         if (audio.stopAllSoundEffects) audio.stopAllSoundEffects();
+
+        if (typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playFullAcademySequence(this.tutorialLessons.map(l => l.id))) {
+            if (typeof UI !== 'undefined' && UI.showToast) {
+                UI.showToast("▶️ Sesli Sürüş Eğitimi Başlatıldı (Baş Eğitmen Stüdyo Sesi)", "success");
+            }
+            return;
+        }
 
         const sequence = [
             "Sürüş eğitimi başlatılıyor. Otobüsü nasıl süreceğinizi ve tüm tuşları adım adım anlatıyorum."
@@ -1802,6 +1843,9 @@ class VoiceAssistant {
     }
 
     stopTutorialSpeech() {
+        if (typeof window.HumanNpcVoices !== 'undefined') {
+            window.HumanNpcVoices.stopAcademyLesson();
+        }
         if (typeof audio !== 'undefined') {
             if (audio.stopSpeech) audio.stopSpeech();
             if (audio.stopAllSoundEffects) audio.stopAllSoundEffects();
@@ -1815,13 +1859,13 @@ class VoiceAssistant {
         this.isCopilotEnabled = !this.isCopilotEnabled;
         try {
             localStorage.setItem('copilot_enabled', this.isCopilotEnabled ? 'true' : 'false');
-        } catch(e) {}
+        } catch (e) { }
         this.updateCopilotButtonText();
 
-        const statusMsg = this.isCopilotEnabled 
+        const statusMsg = this.isCopilotEnabled
             ? "Canlı Seyir Koçu ipuçları açıldı. Seyir esnasında asistan durak, kasis ve yolcu durumlarını sesli hatırlatacaktır."
             : "Canlı Seyir Koçu ipuçları kapatıldı. Seyir sırasında sadece kendi tecrübenizle ilerleyeceksiniz.";
-        
+
         if (typeof audio !== 'undefined' && audio.speak) {
             audio.speak(statusMsg);
         }
@@ -1892,7 +1936,10 @@ class VoiceAssistant {
         const tabMech = document.getElementById('tab-acad-mechanics');
         if (tabMech) tabMech.addEventListener('click', () => this.setAcademyTab('mechanics'));
 
-        const tabKarne = document.getElementById('tab-acad-karne') || document.getElementById('tab-acad-seruven');
+        const tabComp = document.getElementById('tab-acad-company');
+        if (tabComp) tabComp.addEventListener('click', () => this.setAcademyTab('company'));
+
+        const tabKarne = document.getElementById('tab-acad-karne');
         if (tabKarne) tabKarne.addEventListener('click', () => this.setAcademyTab('seruven'));
 
         const tabSeruven = document.getElementById('tab-acad-seruven');
@@ -1937,10 +1984,22 @@ class VoiceAssistant {
             this.setAcademyTab('karne');
             const level = Game.licenseLevel || 1;
             const xp = Game.playerXP || 0;
-            const title = (typeof Game.getLicenseTitle === 'function' && Game.getLicenseTitle()) ? Game.getLicenseTitle() : '1. Sınıf Sürücü';
+            const title = (typeof Game.getLicenseTitle === 'function' && Game.getLicenseTitle()) ? Game.getLicenseTitle() : '1. Sınıf Kaptan';
             const nextXP = (typeof Game.getNextLevelXP === 'function') ? Game.getNextLevelXP(level) : 250;
             const remaining = Math.max(0, nextXP - xp);
-            audio.speak(`Şoförlük durumunuz açıldı. Şu an Seviye ${level}, ${title} durumundasınız. Toplam tecrübeniz ${xp} puandır. Seviye ${level + 1}'e kalan: ${remaining} puan.`);
+            audio.speak(`Kaptanlık durumunuz açıldı. Şu an Seviye ${level}, ${title} durumundasınız. Toplam tecrübeniz ${xp} puandır. Seviye ${level + 1}'e kalan: ${remaining} puan.`);
+            return;
+        }
+
+        // Doğrudan Engelli Rampası Aç / Kapat Sesli Komutu
+        if (command.includes("rampa") && (command.includes("aç") || command.includes("kapat") || command.includes("indir") || command.includes("topla"))) {
+            if (command.includes("aç") || command.includes("indir")) {
+                if (!Game.isRampDeployed) Game.toggleWheelchairRamp();
+                else audio.speak("Engelli rampası zaten açık.");
+            } else {
+                if (Game.isRampDeployed) Game.toggleWheelchairRamp();
+                else audio.speak("Engelli rampası zaten kapalı.");
+            }
             return;
         }
 
@@ -2037,71 +2096,52 @@ class VoiceAssistant {
                 return;
             }
         }
-        if (command.includes("403") || command.includes("o403") || command.includes("efsane")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_o403_rhd");
-                return;
+        const selectOwnedBusByVoice = (busId) => {
+            if (typeof BusFleet === 'undefined') return false;
+            if (typeof BusFleet.isBusOwned === 'function' && !BusFleet.isBusOwned(busId)) {
+                const bObj = Array.isArray(BusFleet.buses) ? BusFleet.buses.find(x => x.id === busId) : null;
+                const bName = bObj ? (bObj.fullName || bObj.name) : "Bu otobüs";
+                const warn = `${bName} henüz garajınızda yok. Satın almak için otobüs galerisini açabilirsiniz.`;
+                if (typeof audio !== 'undefined' && audio.speak) audio.speak(warn);
+                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛒 " + warn, "info");
+                return true;
             }
+            BusFleet.selectBus(busId);
+            return true;
+        };
+
+        if (command.includes("403") || command.includes("o403")) {
+            if (selectOwnedBusByVoice("mercedes_o403_rhd")) return;
         }
         if (command.includes("safir") || command.includes("temsa")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("temsa_safir_plus");
-                return;
-            }
+            if (selectOwnedBusByVoice("temsa_safir_plus")) return;
         }
         if (command.includes("isuzu") || command.includes("novo") || command.includes("midibüs")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("isuzu_novo_lux");
-                return;
-            }
+            if (selectOwnedBusByVoice("isuzu_novo_lux")) return;
         }
         if (command.includes("travego")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_travego_16shd");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_travego_16shd")) return;
         }
         if (command.includes("tourismo")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_tourismo_16rhd");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_tourismo_16rhd")) return;
         }
         if (command.includes("setra")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("setra_topclass_s516");
-                return;
-            }
+            if (selectOwnedBusByVoice("setra_topclass_s516")) return;
         }
         if (command.includes("körüklü") || command.includes("körük")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_conecto_g");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_conecto_g")) return;
         }
         if (command.includes("conecto")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("mercedes_conecto_12m");
-                return;
-            }
+            if (selectOwnedBusByVoice("mercedes_conecto_12m")) return;
         }
-        if (command.includes("otokar") || command.includes("kent")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("otokar_kent_lf");
-                return;
-            }
+        if (/\botokar\b|\bkent\s*lf\b/i.test(command)) {
+            if (selectOwnedBusByVoice("otokar_kent_lf")) return;
         }
-        if (command.includes("man") || command.includes("lions coach")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("man_lions_coach");
-                return;
-            }
+        if (/\bman\s+lions\b|\blions\s*coach\b|\bman\s+otob[üu]s/i.test(command)) {
+            if (selectOwnedBusByVoice("man_lions_coach")) return;
         }
         if (command.includes("neoplan") || command.includes("cityliner")) {
-            if (typeof BusFleet !== 'undefined') {
-                BusFleet.selectBus("neoplan_cityliner");
-                return;
-            }
+            if (selectOwnedBusByVoice("neoplan_cityliner")) return;
         }
 
         // --- AKILLI ROTA SİSTEMİ (NEREDEN ➔ NEREYE) ---
@@ -2137,7 +2177,7 @@ class VoiceAssistant {
                 const res = Game.isRouteAccessible(routeId);
                 if (!res.allowed) {
                     if (typeof audio !== 'undefined' && audio.playWarning) {
-                        try { audio.playWarning(); } catch(e) {}
+                        try { audio.playWarning(); } catch (e) { }
                     }
                     if (typeof audio !== 'undefined' && audio.speak) {
                         audio.speak(res.reason);
@@ -2183,8 +2223,8 @@ class VoiceAssistant {
         if (command.includes("saray") && (command.includes("sefer") || command.includes("şehir içi") || command.includes("sehir ici") || command.includes("hastane") || command.includes("çarşı") || command.includes("otogar") || command.includes("kampüs"))) {
             if (typeof SarayNavigasyon !== 'undefined') {
                 const toTarget = command.includes("hastane") ? "Saray Devlet Hastanesi" :
-                                 (command.includes("kampüs") ? "Saray Fakülte Kampüsü" :
-                                 (command.includes("çarşı") ? "Ayaspaşa Çarşı" : "Saray Devlet Hastanesi"));
+                    (command.includes("kampüs") ? "Saray Fakülte Kampüsü" :
+                        (command.includes("çarşı") ? "Ayaspaşa Çarşı" : "Saray Devlet Hastanesi"));
                 audio.speak("Saray içi Otogardan " + toTarget + " durağına şehir içi ring seferi başlatılıyor.");
                 SarayNavigasyon.baslat("Saray Otogarı", toTarget);
                 return;
@@ -2194,9 +2234,9 @@ class VoiceAssistant {
         if (command.includes("çetin sokak") || command.includes("cetin sokak")) {
             if (typeof VelimeseNavigasyon !== 'undefined') {
                 if (command.includes("toki") || command.includes("meydan") || command.includes("istasyon") || command.includes("çarşı")) {
-                    const toTarget = command.includes("toki") ? "Velimeşe TOKİ 233. Sokak" : 
-                                     (command.includes("istasyon") ? "Velimeşe Tren Garı & İstasyon" : 
-                                     (command.includes("çarşı") ? "Çarşı Caddesi" : "Velimeşe Merkez Meydanı"));
+                    const toTarget = command.includes("toki") ? "Velimeşe TOKİ 233. Sokak" :
+                        (command.includes("istasyon") ? "Velimeşe Tren Garı & İstasyon" :
+                            (command.includes("çarşı") ? "Çarşı Caddesi" : "Velimeşe Merkez Meydanı"));
                     audio.speak("Velimeşe içi Çetin Sokak'tan " + toTarget + " noktasına 100 sokak seferi başlatılıyor.");
                     VelimeseNavigasyon.baslat("Çetin Sokak", toTarget);
                     return;
@@ -2265,7 +2305,7 @@ class VoiceAssistant {
                 }
             }
         }
-        
+
         // --- ARAÇ KONTROLÜ ---
         if (command.includes("motor") || command.includes("çalıştır") || command.includes("kontak")) {
             if (!audio.isEngineRunning) {
@@ -2288,29 +2328,68 @@ class VoiceAssistant {
             return;
         }
 
-        if (command.includes("ön kapı") || command.includes("önü aç")) {
-            Game.toggleFrontDoor();
+        if (command.includes("ön kapı") || command.includes("önü aç") || command.includes("önü kapat")) {
+            if (command.includes("aç") && Game.frontDoorOpen) {
+                audio.speak("Ön kapı zaten açık.");
+            } else if (command.includes("kapat") && !Game.frontDoorOpen) {
+                audio.speak("Ön kapı zaten kapalı.");
+            } else {
+                Game.toggleFrontDoor();
+            }
             return;
         }
 
-        if (command.includes("arka kapı") || command.includes("arkayı aç")) {
-            Game.toggleRearDoor();
+        if (command.includes("arka kapı") || command.includes("arkayı aç") || command.includes("arkayı kapat")) {
+            if (command.includes("aç") && Game.rearDoorOpen) {
+                audio.speak("Arka kapı zaten açık.");
+            } else if (command.includes("kapat") && !Game.rearDoorOpen) {
+                audio.speak("Arka kapı zaten kapalı.");
+            } else {
+                Game.toggleRearDoor();
+            }
             return;
         }
 
         if (command.includes("kapı") && (command.includes("aç") || command.includes("kapat")) && !command.includes("bagaj")) {
-            Game.toggleFrontDoor();
-            setTimeout(() => Game.toggleRearDoor(), 500);
+            if (command.includes("kapat")) {
+                if (!Game.frontDoorOpen && !Game.rearDoorOpen) {
+                    audio.speak("Kapılar zaten kapalı.");
+                } else {
+                    if (Game.frontDoorOpen) Game.toggleFrontDoor();
+                    setTimeout(() => { if (Game.rearDoorOpen) Game.toggleRearDoor(); }, 450);
+                }
+            } else {
+                if (Game.frontDoorOpen && Game.rearDoorOpen) {
+                    audio.speak("Kapılar zaten açık.");
+                } else {
+                    if (!Game.frontDoorOpen) Game.toggleFrontDoor();
+                    setTimeout(() => { if (!Game.rearDoorOpen) Game.toggleRearDoor(); }, 450);
+                }
+            }
             return;
         }
 
-        // --- NAVİGASYON BİLGİSİ ---
+        // --- YOLCU SAYISI VE KABİN DURUMU SORGUSU ---
+        if (command.includes("kaç yolcu") || command.includes("yolcu sayısı") || command.includes("yolcu durumu") || command.includes("yolcu raporu") || command.includes("yolcular nasıl")) {
+            if (typeof window !== 'undefined' && window.HumanNpcVoices && typeof window.HumanNpcVoices.speakLivePassengerReport === 'function') {
+                window.HumanNpcVoices.speakLivePassengerReport(Game);
+            } else {
+                const capInfo = (typeof Game.getSeatAndTotalCapacity === 'function') ? Game.getSeatAndTotalCapacity() : { totalCapacity: 55 };
+                audio.speak(`Araçta şu an ${Game.passengersOnBoard || 0} yolcu var, toplam kapasite ${capInfo.totalCapacity}.`);
+            }
+            return;
+        }
+
+        // --- HIZ BİLGİSİ (SADECE RAKAMSAL) ---
         if (command.includes("hız") || command.includes("kaçla") || command.includes("yavaş mı")) {
-            audio.speak(`Şu anki hızımız saatte ${Math.floor(Game.speed)} kilometre.`);
+            const spdNum = String(Math.round(Game.speed || 0));
+            if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
+                audio.updateNvdaLiveRegion(spdNum);
+            }
             return;
         }
 
-                                                                                                // --- TÜRKİYE DENİZLERİ SESLİ BİLGİLENDİRME VE REHBERLİK ---
+        // --- TÜRKİYE DENİZLERİ SESLİ BİLGİLENDİRME VE REHBERLİK ---
         if (command.includes("denizler") || command.includes("türkiyenin denizleri") || command.includes("kaç deniz") || command.includes("denizlerimiz")) {
             audio.speak("Türkiye üç tarafı denizlerle çevrili bir yarımadadır: Kuzeyde 1695 kilometre kıyısıyla Karadeniz, batıda girintili çıkıntılı koylarıyla Ege Denizi, güneyde en sıcak ve en tuzlu denizimiz Akdeniz ve tamamı sınırlarımızda olan iç denizimiz Marmara Denizi yer alır. Ayrıca Doğu Anadolu'da yöre halkının deniz olarak andığı Van Gölü bulunur.");
             return;
@@ -2350,7 +2429,7 @@ class VoiceAssistant {
             return;
         }
 
-                                                                                if (command.includes("yalova")) {
+        if (command.includes("yalova")) {
             if (command.includes("kaç km") || command.includes("mesafe") || command.includes("ne kadar")) {
                 audio.speak("Tekirdağ ile Yalova arası resmi karayolu mesafesi Osmangazi Köprüsü üzerinden 220 kilometredir.");
                 return;
@@ -2359,57 +2438,66 @@ class VoiceAssistant {
             return;
         }
 
-                                                                if (command.includes("gümüşhane") || command.includes("gumushane")) {
-                if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
-                    audio.speak("Tekirdağ ile Gümüşhane arası resmi karayolu mesafesi Kuzey Marmara Otoyolu, Bolu, Amasya, Erzincan ve Kelkit aksı üzerinden 1140 kilometredir.");
-                    return;
-                }
-                audio.speak("Gümüşhane, Doğu Karadeniz'in iç kesiminde Harşit Vadisi boyunca uzanan dağlar arasındaki tarihi maden ve kültür kentimizdir. 14.5 kilometrelik Yeni Zigana Tüneli, Karaca Mağarası, Tomara Şelalesi, Torul Kalesi Cam Terası, meşhur pestili ve kömesiyle tanınır. Koordinatları 40 derece 27 dakika Kuzey, 39 derece 28 dakika Doğudur. Komşuları Trabzon, Bayburt, Erzincan ve Giresun'dur.");
+        if (command.includes("gümüşhane") || command.includes("gumushane")) {
+            if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
+                audio.speak("Tekirdağ ile Gümüşhane arası resmi karayolu mesafesi Kuzey Marmara Otoyolu, Bolu, Amasya, Erzincan ve Kelkit aksı üzerinden 1140 kilometredir.");
                 return;
             }
-                        if (command.includes("tesis") || command.includes("mola") || command.includes("dinlenme tesisi") || command.includes("çorba") || command.includes("tost")) {
-                            if (command.includes("rol yapma") || command.includes("kolonya") || command.includes("ikram") || command.includes("polis") || command.includes("takograf")) {
-                if (typeof RoleplaySystem !== 'undefined') {
-                    RoleplaySystem.openModal();
-                }
+            audio.speak("Gümüşhane, Doğu Karadeniz'in iç kesiminde Harşit Vadisi boyunca uzanan dağlar arasındaki tarihi maden ve kültür kentimizdir. 14.5 kilometrelik Yeni Zigana Tüneli, Karaca Mağarası, Tomara Şelalesi, Torul Kalesi Cam Terası, meşhur pestili ve kömesiyle tanınır. Koordinatları 40 derece 27 dakika Kuzey, 39 derece 28 dakika Doğudur. Komşuları Trabzon, Bayburt, Erzincan ve Giresun'dur.");
+            return;
+        }
+        if (command.includes("rol yapma") || command.includes("kolonya") || command.includes("ikram") || command.includes("polis") || command.includes("takograf")) {
+            if (command.includes("kolonya") && (command.includes("dağıt") || command.includes("tut") || command.includes("servis")) && typeof RoleplaySystem !== 'undefined' && typeof RoleplaySystem.triggerCologneService === 'function') {
+                RoleplaySystem.triggerCologneService();
                 return;
             }
+            if (command.includes("ikram") && !command.includes("menü") && !command.includes("panel") && typeof Game !== 'undefined' && typeof Game.serveCatering === 'function') {
+                Game.serveCatering();
+                return;
+            }
+            if (typeof RoleplaySystem !== 'undefined') {
+                RoleplaySystem.openModal();
+            }
+            return;
+        }
+
+        if (command.includes("tesis") || command.includes("mola") || command.includes("dinlenme tesisi") || command.includes("çorba") || command.includes("tost")) {
             if (typeof HighwayFacilities !== 'undefined') {
-                    HighwayFacilities.openFacilityModal();
-                }
+                HighwayFacilities.openFacilityModal();
+            }
+            return;
+        }
+        if (command.includes("hgs") || command.includes("gişe") || command.includes("otoyol ücreti") || command.includes("bakiye")) {
+            if (typeof HighwayFacilities !== 'undefined') {
+                HighwayFacilities.openHgsModal();
+            }
+            return;
+        }
+        if (command.includes("giresun")) {
+            if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
+                audio.speak("Tekirdağ ile Giresun arası resmi karayolu mesafesi Kuzey Marmara Otoyolu, Bolu Dağı, Samsun ve Karadeniz Sahil Yolu üzerinden 1050 kilometredir.");
                 return;
             }
-            if (command.includes("hgs") || command.includes("gişe") || command.includes("otoyol ücreti") || command.includes("bakiye")) {
-                if (typeof HighwayFacilities !== 'undefined') {
-                    HighwayFacilities.openHgsModal();
-                }
+            audio.speak("Giresun, Doğu Karadeniz Bölgesi'nde yemyeşil fındık bahçeleri ve masmavi Karadeniz kıyısında kurulu tarihi sahil kentimizdir. Tarihi Giresun Kalesi, Karadeniz'in tek yaşanabilir adası olan Giresun Adası, Kümbet Yaylası, dünyaca meşhur tombul fındığı, Görele pidesi ve kemençesiyle ünlüdür. Koordinatları 40 derece 55 dakika Kuzey, 38 derece 23 dakika Doğudur. Komşuları Trabzon, Gümüşhane, Erzincan, Sivas ve Ordu'dur.");
+            return;
+        }
+        if (command.includes("gaziantep") || command.includes("antep")) {
+            if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
+                audio.speak("Tekirdağ ile Gaziantep arası resmi karayolu mesafesi Kuzey Marmara, O-4, Ankara Niğde Otoyolu ve TAG Otoyolu üzerinden 1260 kilometredir.");
                 return;
             }
-            if (command.includes("giresun")) {
-                if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
-                    audio.speak("Tekirdağ ile Giresun arası resmi karayolu mesafesi Kuzey Marmara Otoyolu, Bolu Dağı, Samsun ve Karadeniz Sahil Yolu üzerinden 1050 kilometredir.");
-                    return;
-                }
-                audio.speak("Giresun, Doğu Karadeniz Bölgesi'nde yemyeşil fındık bahçeleri ve masmavi Karadeniz kıyısında kurulu tarihi sahil kentimizdir. Tarihi Giresun Kalesi, Karadeniz'in tek yaşanabilir adası olan Giresun Adası, Kümbet Yaylası, dünyaca meşhur tombul fındığı, Görele pidesi ve kemençesiyle ünlüdür. Koordinatları 40 derece 55 dakika Kuzey, 38 derece 23 dakika Doğudur. Komşuları Trabzon, Gümüşhane, Erzincan, Sivas ve Ordu'dur.");
+            audio.speak("Gaziantep, Güneydoğu Anadolu Bölgesi'nde yer alan kadim gastronomi ve sanayi metropolümüzdür. UNESCO tescilli mutfağı, Zeugma Mozaik Müzesi, Çingene Kızı mozaiği, Antep Kalesi, Bakırcılar Çarşısı, Rumkale, fıstık ve baklavasıyla dünyaca ünlüdür. Koordinatları 37 derece 4 dakika Kuzey, 37 derece 23 dakika Doğudur. Komşuları Adıyaman, Şanlıurfa, Kilis, Hatay, Osmaniye ve Kahramanmaraş'tır.");
+            return;
+        }
+        if (command.includes("eskişehir") || command.includes("eskisehir")) {
+            if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
+                audio.speak("Tekirdağ ile Eskişehir arası resmi karayolu mesafesi Osmangazi Köprüsü, Bursa ve Bozüyük aksı üzerinden 430 kilometredir.");
                 return;
             }
-            if (command.includes("gaziantep") || command.includes("antep")) {
-                if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
-                    audio.speak("Tekirdağ ile Gaziantep arası resmi karayolu mesafesi Kuzey Marmara, O-4, Ankara Niğde Otoyolu ve TAG Otoyolu üzerinden 1260 kilometredir.");
-                    return;
-                }
-                audio.speak("Gaziantep, Güneydoğu Anadolu Bölgesi'nde yer alan kadim gastronomi ve sanayi metropolümüzdür. UNESCO tescilli mutfağı, Zeugma Mozaik Müzesi, Çingene Kızı mozaiği, Antep Kalesi, Bakırcılar Çarşısı, Rumkale, fıstık ve baklavasıyla dünyaca ünlüdür. Koordinatları 37 derece 4 dakika Kuzey, 37 derece 23 dakika Doğudur. Komşuları Adıyaman, Şanlıurfa, Kilis, Hatay, Osmaniye ve Kahramanmaraş'tır.");
-                return;
-            }
-            if (command.includes("eskişehir") || command.includes("eskisehir")) {
-                if (command.includes("mesafe") || command.includes("kaç km") || command.includes("uzaklık")) {
-                    audio.speak("Tekirdağ ile Eskişehir arası resmi karayolu mesafesi Osmangazi Köprüsü, Bursa ve Bozüyük aksı üzerinden 430 kilometredir.");
-                    return;
-                }
-                audio.speak("Eskişehir, İç Anadolu Bölgesi'nde Porsuk Çayı kıyısında yer alan modern bir üniversite ve kültür şehridir. Tarihi Odunpazarı Evleri, Sazova Parkı, Masal Şatosu, lületaşı, çibörek, met helvası ve Frig Vadisiyle ünlüdür. Koordinatları 39 derece 46 dakika Kuzey, 30 derece 31 dakika Doğudur. Komşuları Bilecik, Bolu, Ankara, Konya, Afyonkarahisar ve Kütahya'dır.");
-                return;
-            }
-            if (command.includes("erzurum")) {
+            audio.speak("Eskişehir, İç Anadolu Bölgesi'nde Porsuk Çayı kıyısında yer alan modern bir üniversite ve kültür şehridir. Tarihi Odunpazarı Evleri, Sazova Parkı, Masal Şatosu, lületaşı, çibörek, met helvası ve Frig Vadisiyle ünlüdür. Koordinatları 39 derece 46 dakika Kuzey, 30 derece 31 dakika Doğudur. Komşuları Bilecik, Bolu, Ankara, Konya, Afyonkarahisar ve Kütahya'dır.");
+            return;
+        }
+        if (command.includes("erzurum")) {
             if (command.includes("kaç km") || command.includes("mesafe") || command.includes("ne kadar")) {
                 audio.speak("Tekirdağ ile Erzurum arası resmi karayolu mesafesi Kuzey Marmara Otoyolu, D-100 ve Erzincan Aşkale aksı üzerinden 1360 kilometredir.");
                 return;
@@ -2577,7 +2665,11 @@ class VoiceAssistant {
         }
 
         if (command.includes("neredeyiz") || command.includes("mesafe") || command.includes("ne kadar kaldı")) {
-            let distance = Math.floor(Game.currentDistanceToNext);
+            if (!Game.activeRouteData || typeof Game.currentDistanceToNext !== 'number' || isNaN(Game.currentDistanceToNext)) {
+                audio.speak("Şu an aktif bir seferde değiliz.");
+                return;
+            }
+            let distance = Math.max(0, Math.floor(Game.currentDistanceToNext));
             let unit = "metre";
             if (distance > 1000) {
                 distance = (distance / 1000).toFixed(1);
@@ -2596,44 +2688,52 @@ class VoiceAssistant {
             }
             return;
         }
-        
+
         if (command.includes("zaman") || command.includes("saat")) {
-            const h = Math.floor(Game.clockMinutes / 60).toString().padStart(2, '0');
-            const m = Math.floor(Game.clockMinutes % 60).toString().padStart(2, '0');
+            const mins = (typeof Game.clockMinutes === 'number' && !isNaN(Game.clockMinutes)) ? ((Math.floor(Game.clockMinutes) % 1440) + 1440) % 1440 : 480;
+            const h = Math.floor(mins / 60).toString().padStart(2, '0');
+            const m = Math.floor(mins % 60).toString().padStart(2, '0');
             audio.speak(`Oyun saati şu an ${h}:${m}.`);
             return;
         }
 
-        // --- KLİMA KONTROLÜ ---
-        if (command.includes("klima") || command.includes("sıcak") || command.includes("soğuk") || command.includes("üşü") || command.includes("yan")) {
-            if (command.includes("kaç derece") || command.includes("sıcaklık") || command.includes("hava") || command.includes("yağmur") || command.includes("yağış")) {
-                let durum = (Game.weather === 'sunny') 
-                    ? (Game.isNight ? 'açık gece' : 'güneşli') 
-                    : (Game.weather === 'rainy' ? `yağmurlu, saatte ${Game.rainMmPerHour || 5} milimetre yağış var` : 'karlı');
-                const extTemp = (typeof Game.temperature === 'number' && !isNaN(Game.temperature)) ? Game.temperature : 18;
+        // --- KLİMA VE KALORİFER KONTROLÜ ---
+        if (command.includes("klima") || command.includes("kalorifer") || command.includes("ısıtıcı") || command.includes("sıcak") || command.includes("soğuk") || command.includes("üşü") || command.includes("yan")) {
+            const extTemp = (typeof Game.temperature === 'number' && !isNaN(Game.temperature)) ? Game.temperature : 18;
             const inTemp = (typeof Game.busTemperature === 'number' && !isNaN(Game.busTemperature)) ? Math.floor(Game.busTemperature) : 22;
-            audio.speak(`Dış sıcaklık ${extTemp} derece, araç içi ${inTemp} derece. Hava ${durum}. ${Game.isACOn ? "Klima açık." : "Klima kapalı."}`);
-                return;
-            }
+            const isColdMode = command.includes("kalorifer") || command.includes("ısıtıcı") || inTemp < 20 || extTemp <= 16;
+            const unitLabel = isColdMode ? "Kalorifer" : "Klima";
 
-            if (command.includes("aç") || command.includes("çalıştır") || command.includes("sıcak") || command.includes("soğuk") || command.includes("üşü") || command.includes("yan")) {
-                if (!Game.isACOn) {
-                    Game.isACOn = true;
-                    audio.speak("Klima açıldı. Hedef sıcaklık 22 derece.");
-                    if (typeof UI !== 'undefined') UI.showToast("Klima Açıldı", "info");
-                } else {
-                    audio.speak("Klima zaten açık.");
-                }
+            if (command.includes("kaç derece") || command.includes("sıcaklık") || command.includes("hava") || command.includes("yağmur") || command.includes("yağış")) {
+                let durum = (Game.weather === 'sunny')
+                    ? (Game.isNight ? 'açık gece' : 'güneşli')
+                    : (Game.weather === 'rainy' ? `yağmurlu, saatte ${Game.rainMmPerHour || 5} milimetre yağış var` : 'karlı');
+                audio.speak(`Dış sıcaklık ${extTemp} derece, araç içi ${inTemp} derece. Hava ${durum}. ${Game.isACOn ? unitLabel + " açık." : unitLabel + " kapalı."}`);
                 return;
             }
 
             if (command.includes("kapat") || command.includes("durdur")) {
                 if (Game.isACOn) {
                     Game.isACOn = false;
-                    audio.speak("Klima kapatıldı.");
-                    if (typeof UI !== 'undefined') UI.showToast("Klima Kapatıldı", "info");
+                    audio.speak(`${unitLabel} kapatıldı.`);
+                    if (typeof UI !== 'undefined') UI.showToast(`${unitLabel} Kapatıldı`, "info");
                 } else {
-                    audio.speak("Klima zaten kapalı.");
+                    audio.speak(`${unitLabel} zaten kapalı.`);
+                }
+                return;
+            }
+
+            if (command.includes("aç") || command.includes("çalıştır") || command.includes("sıcak") || command.includes("soğuk") || command.includes("üşü") || command.includes("yan")) {
+                if (!Game.isACOn) {
+                    const prevBusTemp = Game.busTemperature;
+                    Game.isACOn = true;
+                    if (typeof window !== 'undefined' && window.HumanNpcVoices && typeof window.HumanNpcVoices.onAcTurnedOn === 'function') {
+                        window.HumanNpcVoices.onAcTurnedOn(prevBusTemp);
+                    }
+                    audio.speak(`${unitLabel} açıldı. Hedef sıcaklık 22 derece.`);
+                    if (typeof UI !== 'undefined') UI.showToast(`${unitLabel} Açıldı`, "info");
+                } else {
+                    audio.speak(`${unitLabel} zaten açık.`);
                 }
                 return;
             }
@@ -2645,9 +2745,17 @@ class VoiceAssistant {
 }
 
 // Global olarak başlat
-document.addEventListener('DOMContentLoaded', () => {
+const initVoiceAssistantGlobal = () => {
+    if (window.voiceAssistant) return;
     window.voiceAssistant = new VoiceAssistant();
     if (window.voiceAssistant.initTutorialUI) {
         window.voiceAssistant.initTutorialUI();
     }
-});
+};
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initVoiceAssistantGlobal);
+    } else {
+        initVoiceAssistantGlobal();
+    }
+}

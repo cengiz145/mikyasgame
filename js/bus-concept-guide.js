@@ -1,15 +1,15 @@
-/* ==========================================================================
-   OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
-   (BUS CONCEPT GUIDE & EDUCATIONAL ONBOARDING SYSTEM)
-   - Hiç otobüs şoförlüğü tecrübesi olmayan herkes için her kavramı açıklar:
-     * Ne işe yarar?
-     * Neden var / Neden hayatidir?
-     * Nasıl kullanılır?
-   - F2 veya Shift + K: İnteraktif Otobüs Kavramları Sözlüğü (NVDA / JAWS Uyumlu)
-   - Shift + O: Eğitici Kılavuz Modu Aç/Kapat (Açıp kapatırken detaylı anlatım)
-   ========================================================================== */
+/* ========================================================================== 
+OTOBÜS İÇİ KAVRAMLAR, BAŞUCU SÖZLÜĞÜ VE EĞİTİCİ KAPTAN REHBERİ
+(BUS CONCEPT GUIDE & EDUCATIONAL ONBOARDING SYSTEM)
+- Hiç otobüs kaptanlığı tecrübesi olmayan herkes için her kavramı açıklar:
+ * Ne işe yarar?
+ * Neden var / Neden hayatidir?
+ * Nasıl kullanılır?
+- F2 veya Shift + K: İnteraktif Otobüs Kavramları Sözlüğü (NVDA / JAWS Uyumlu)
+- Shift + O: Eğitici Kılavuz Modu Aç/Kapat (Açıp kapatırken detaylı anlatım)
+========================================================================== */
 
-(function(window) {
+(function (window) {
     'use strict';
 
     const BUS_CONCEPTS = [
@@ -26,7 +26,7 @@
         {
             id: "kneeling",
             title: "Kneeling (Yana Yatma & Kaldırıma Alçalma)",
-            key: "Ön Kapı açıldığında otomatik / K Tuşu",
+            key: "Kapı açıldığında otomatik devreye girer",
             shortDesc: "Sağ taraftaki havalı körükleri indirerek otobüsü kaldırıma doğru 8-10 cm alçaltan konfor sistemi.",
             whatIs: "Kneeling (diz çökme), otobüsün sağ yanındaki pnömatik hava körüklerinin havasını tahliye ederek aracın sağ tarafını kaldırım hizasına kadar eğmesidir.",
             whyExists: "Şehir içi otobüslerde yaşlılar, çocuklar, pusetli anneler ve yürüme güçlüğü çeken vatandaşlar yüksek basamak tırmanamaz. Otobüs yana yattığında basamak yüksekliği neredeyse sıfıra iner ve yolcular sanki düz yolda yürür gibi biner.",
@@ -38,15 +38,15 @@
             title: "Mekanik Engelli Rampası & Interlock Güvenlik Kilidi",
             key: "U Tuşu (Aç / Kapat)",
             shortDesc: "Tekerlekli sandalyeli yolcuların kaldırımdan otobüse girmesini sağlayan ve açıkken aracı kilitleyen alüminyum rampa.",
-            whatIs: "Orta kapının zeminine gizlenmiş, menteşeli açılır-kapanır sağlam alüminyum bir köprüdür.",
+            whatIs: "Kapı eşiği zeminine gizlenmiş, menteşeli açılır-kapanır sağlam alüminyum bir erişim köprüsüdür.",
             whyExists: "Tekerlekli sandalyeli vatandaşların toplu taşımaya engelsiz ve güvenli şekilde erişebilmesi için uluslararası standarttır. En hayati özelliği 'Interlock Güvenlik Kilidi'dir: Rampa açıkken kaptan gaza bassa bile otobüs hareket edemez; yolcunun düşmesi kesin olarak engellenir.",
-            howToUse: "Durakta tekerlekli sandalyeli yolcu gördüğünüzde durun, orta kapıyı açın ve U tuşuna basarak rampayı açın. Yolcu bindikten sonra U tuşuna tekrar basarak rampayı kapatın ve seyre devam edin.",
+            howToUse: "Durakta tekerlekli sandalyeli yolcu gördüğünüzde tam durun, ön kapıyı (PageUp) açın ve U tuşuna basarak rampayı açın. Yolcu bindikten sonra U tuşuna tekrar basarak rampayı kapatın, kapıyı kapatıp seyre devam edin.",
             category: "erişilebilirlik"
         },
         {
             id: "air_brake",
             title: "Pnömatik (Havalı) Fren & Kompresör Sistemi",
-            key: "S / Aşağı Ok (Fren) | Boşluk (İmdat)",
+            key: "S / Aşağı Ok (Fren) | Shift + Boşluk (İmdat)",
             shortDesc: "Binek araçlardaki hidrolik sıvısı yerine 8-12 bar basınçlı hava ile çalışan güçlü ağır vasıta freni.",
             whatIs: "Otobüslerde fren pedalı doğrudan tekerleğe değil, hava tanklarındaki yüksek basınçlı havayı fren körüklerine yönlendiren hava valflerine kumanda eder.",
             whyExists: "16 tonluk bir aracı hidrolik yağ borularıyla durduramazsınız; boru patlayabilir veya güç yetmez. Pnömatik sistemde hava motor kompresörü tarafından sürekli üretilir. Hava biterse güvenlik amacıyla yaylı imdat freni tekerlekleri otomatik olarak kilitler; araç asla frensiz kalmaz.",
@@ -56,21 +56,21 @@
         {
             id: "handbrake",
             title: "İmdat Freni (Mekanik Park Freni - Maxi Brake)",
-            key: "P Tuşu / Shift + Boşluk (Çek / Bırak)",
+            key: "Shift + Boşluk (Çek / Bırak)",
             shortDesc: "Arka dingildeki güçlü çelik helezon yaylarla aracı mekanik olarak kilitleyen park freni.",
             whatIs: "Hava basıncı kesildiğinde arka tekerlek fren körüklerindeki dev çelik yayların disklere kilitlenmesini sağlayan emniyet frenidir.",
             whyExists: "Otobüs dik bir rampada park edildiğinde veya motor durduğunda aracın geriye kayıp faciaya yol açmasını engeller. Tamamen mekanik kilitlendiği için hava kaçsa bile araç milim kıpırdamaz.",
-            howToUse: "Son durakta, otogarda veya dik bir yokuşta yolcu indirirken P tuşuna basarak imdatı çekiniz. Kalkış yapmadan önce tekrar P tuşuyla imdatı bırakınız.",
+            howToUse: "Son durakta, otogarda veya dik bir yokuşta yolcu indirirken Shift ve Boşluk tuşlarına basarak imdatı çekiniz. Kalkış yapmadan önce tekrar Shift ve Boşluk ile imdatı bırakınız (P tuşu bagaj kapaklarını açıp kapatır).",
             category: "fren"
         },
         {
             id: "doors_interlock",
             title: "Kapı Güvenlik Kilidi (Interlock Sistemi)",
-            key: "E (Ön Kapı) | Q (Arka Kapı)",
+            key: "PageUp (Ön Kapı) | PageDown (Arka Kapı)",
             shortDesc: "Kapılardan biri bile açıkken motorun gaz yemesini engelleyen güvenlik kilidi.",
             whatIs: "Kapı mekanizmasına bağlı elektronik bir güvenlik devresidir. Kapı açık kaldığı sürece motor gaz pedalı devreden çıkarılır.",
             whyExists: "Geçmişte kapı kapanmadan hareket eden otobüslerden yolcuların düşüp yaralanması sebebiyle tüm modern belediye otobüslerinde yasal zorunluluk haline getirilmiştir.",
-            howToUse: "Durağa tam yanaşıp durduktan sonra E veya Q ile kapıları açınız. Tüm yolcular binip inene kadar bekleyiniz. Kapıları kapattıktan sonra gaz vererek hareket ediniz.",
+            howToUse: "Durağa tam yanaşıp durduktan sonra PageUp veya PageDown ile kapıları açınız. Tüm yolcular binip inene kadar bekleyiniz. Kapıları kapattıktan sonra gaz vererek hareket ediniz.",
             category: "güvenlik"
         },
         {
@@ -98,7 +98,7 @@
             title: "UKOME / TEKULAŞ Dispeçer Telsizi",
             key: "T Tuşu (Telsiz Dinle) | Shift + T (Hava & Saat)",
             shortDesc: "Belediye Ulaşım Koordinasyon Merkezi ile kaptan arasındaki canlı telsiz haberleşmesi.",
-            whatIs: "Otobüs filo takip merkezi ile sürücü arasındaki kurumsal analog/sayısal telsiz ağıdır.",
+            whatIs: "Otobüs filo takip merkezi ile kaptan arasındaki kurumsal analog/sayısal telsiz ağıdır.",
             whyExists: "Kaptana hatta oluşan kaza, yol yapımı, aşırı yolcu yoğunluğu veya sefer gecikmeleri hakkında anında bilgi vermek için kullanılır.",
             howToUse: "T tuşuna basarak telsiz mandal sesini açıp merkezin anonslarını dinleyebilirsiniz.",
             category: "haberleşme"
@@ -106,21 +106,28 @@
     ];
 
     const BusConceptGuide = {
-        isEducationalMode: true, // Varsayılan: Açıp kapatırken detaylı eğitici anlatım
+        isEducationalMode: (typeof localStorage !== 'undefined' && localStorage.getItem('edu_mode_enabled') === 'true'), // Varsayılan: Kapalı (yalnızca Shift+O ile açılırsa detaylı anlatır)
         concepts: BUS_CONCEPTS,
         activeFilter: "all",
 
         /**
          * Eğitici Modu Aç / Kapat (Shift + O)
          */
-        toggleEducationalMode: function() {
+        toggleEducationalMode: function () {
             this.isEducationalMode = !this.isEducationalMode;
-            const modeText = this.isEducationalMode 
-                ? "Eğitici Kaptan Modu AÇIK. Tuşlara bastığınızda kavramların ne işe yaradığı detaylıca seslendirilir." 
+            try {
+                if (typeof localStorage !== 'undefined') {
+                    localStorage.setItem('edu_mode_enabled', this.isEducationalMode ? 'true' : 'false');
+                }
+            } catch (e) {}
+            const modeText = this.isEducationalMode
+                ? "Eğitici Kaptan Modu AÇIK. Tuşlara bastığınızda kavramların ne işe yaradığı detaylıca seslendirilir."
                 : "Hızlı Kaptan Modu AÇIK. Kısaltılmış durum bildirimleri devrede.";
-            
-            if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
-                audio.speak(modeText);
+
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playEduModeToggle(this.isEducationalMode))) {
+                if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
+                    audio.speak(modeText);
+                }
             }
             if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
                 audio.updateNvdaLiveRegion("🎓 " + modeText);
@@ -134,14 +141,14 @@
         /**
          * Eylem Gerçekleştiğinde Eğitici Açıklama Seslendir
          */
-        announceAction: function(actionKey, isEngaged, details = {}) {
+        announceAction: function (actionKey, isEngaged, details = {}) {
             if (!this.isEducationalMode) {
                 // Kısa mod: Sadece temel bildirim
                 return false;
             }
 
             let text = "";
-            switch(actionKey) {
+            switch (actionKey) {
                 case "retarder":
                     if (isEngaged) {
                         text = `Retarder Kademe ${details.level || 1}. Yokuş iniş şanzıman frenidir. Balatalara dokunmadan şanzıman yağı direnciyle otobüsü yavaşlatır; balataların ısınıp frenin şişmesini önler.`;
@@ -190,13 +197,20 @@
                     }
                     break;
 
-                case "ac":
+                case "ac": {
+                    const isColdWeather = (typeof Game !== 'undefined') && (
+                        (typeof Game.temperature === 'number' && Game.temperature <= 16) ||
+                        (typeof Game.busTemperature === 'number' && Game.busTemperature < 20)
+                    );
                     if (isEngaged) {
-                        text = "Klima ve kabin havalandırması açıldı. Yolcu nefesinden camların buğulanmasını önler ve kabin havasını tazeler.";
+                        text = isColdWeather
+                            ? "Kalorifer ve kabin ısıtması açıldı. Soğuk havada kabini ideal 22 dereceye ısıtır ve camların buğulanmasını önler."
+                            : "Klima ve kabin havalandırması açıldı. Yolcu nefesinden camların buğulanmasını önler ve kabin havasını serinletir.";
                     } else {
-                        text = "Klima kapatıldı.";
+                        text = isColdWeather ? "Kalorifer ve kabin ısıtması kapatıldı." : "Klima kapatıldı.";
                     }
                     break;
+                }
 
                 case "wipers":
                     if (isEngaged) {
@@ -233,7 +247,7 @@
         /**
          * F2 / Shift + K İnteraktif Kavramlar Sözlüğü Modalını Aç
          */
-        openModal: function() {
+        openModal: function () {
             let modal = document.getElementById('bus-concept-modal');
             if (!modal) {
                 this.createModalDOM();
@@ -251,6 +265,9 @@
                 if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
                     audio.updateNvdaLiveRegion("📖 " + introSpeech);
                 }
+                if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                    KeyboardNav.initForScreen();
+                }
                 const firstBtn = modal.querySelector('button.nav-item');
                 if (firstBtn) firstBtn.focus();
             }
@@ -259,13 +276,19 @@
         /**
          * Modalı Kapat
          */
-        closeModal: function() {
+        closeModal: function () {
             const modal = document.getElementById('bus-concept-modal');
-            if (modal) {
+            if (modal && !modal.classList.contains('hidden')) {
                 modal.classList.add('hidden');
                 modal.style.display = 'none';
+                if (typeof audio !== 'undefined' && typeof audio.stopSpeech === 'function') {
+                    audio.stopSpeech();
+                }
                 if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
                     audio.speak("Kavramlar kılavuzu kapatıldı, kokpite dönüldü.");
+                }
+                if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                    KeyboardNav.initForScreen();
                 }
             }
         },
@@ -273,7 +296,7 @@
         /**
          * Modal DOM İskeletini Oluştur
          */
-        createModalDOM: function() {
+        createModalDOM: function () {
             if (document.getElementById('bus-concept-modal')) return;
 
             const modalHtml = `
@@ -284,7 +307,7 @@
                         <button id="btn-concept-modal-close" class="modern-btn nav-item" style="padding: 6px 14px; background: rgba(239,68,68,0.2); border: 1.5px solid #ef4444; color: #ef4444; font-size: 1.1rem; cursor: pointer; border-radius: 6px;" aria-label="Kavramlar kılavuzunu kapat">✕ Kapat</button>
                     </div>
                     <p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 16px; line-height: 1.5;">
-                        Hiç otobüs şoförlüğü tecrübesi olmayan herkes için otobüsteki her bir donanımın <strong>ne işe yaradığını, neden var olduğunu ve nasıl kullanılacağını</strong> sade bir dille anlatır.
+                        Hiç otobüs kaptanlığı tecrübesi olmayan herkes için otobüsteki her bir donanımın <strong>ne işe yaradığını, neden var olduğunu ve nasıl kullanılacağını</strong> sade bir dille anlatır.
                     </p>
 
                     <!-- Kategori Filtreleri -->
@@ -293,6 +316,7 @@
                         <button class="modern-btn nav-item btn-concept-tab" data-filter="fren" style="padding: 8px 14px; background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid #475569; border-radius: 6px; cursor: pointer;">Frenler & Retarder</button>
                         <button class="modern-btn nav-item btn-concept-tab" data-filter="erişilebilirlik" style="padding: 8px 14px; background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid #475569; border-radius: 6px; cursor: pointer;">Rampa & Kneeling</button>
                         <button class="modern-btn nav-item btn-concept-tab" data-filter="güvenlik" style="padding: 8px 14px; background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid #475569; border-radius: 6px; cursor: pointer;">Kapı Kilidi & Motor</button>
+                        <button class="modern-btn nav-item btn-concept-tab" data-filter="trafik" style="padding: 8px 14px; background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid #475569; border-radius: 6px; cursor: pointer;">Zirve Saat & Telsiz</button>
                     </div>
 
                     <!-- Kavram Kartları Listesi -->
@@ -308,41 +332,60 @@
             // Sekme filtreleri dinleyicisi
             document.querySelectorAll('.btn-concept-tab').forEach(btn => {
                 btn.addEventListener('click', (e) => {
-                    const filter = e.target.getAttribute('data-filter');
+                    const tabBtn = e.currentTarget;
+                    const filter = tabBtn.getAttribute('data-filter') || 'all';
                     document.querySelectorAll('.btn-concept-tab').forEach(b => {
                         b.style.background = 'rgba(255,255,255,0.08)';
                         b.style.color = '#cbd5e1';
                         b.style.border = '1px solid #475569';
                     });
-                    e.target.style.background = '#0284c7';
-                    e.target.style.color = '#fff';
-                    e.target.style.border = 'none';
+                    tabBtn.style.background = '#0284c7';
+                    tabBtn.style.color = '#fff';
+                    tabBtn.style.border = 'none';
                     this.renderConceptList(filter);
                 });
             });
 
-            // Escape ile kapatma
+            // Escape ve Yukarı/Aşağı yön tuşları (capture phase ile ui.js çakışmasını önler)
             window.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('bus-concept-modal');
+                if (!modal || modal.classList.contains('hidden')) return;
                 if (e.key === 'Escape') {
-                    const modal = document.getElementById('bus-concept-modal');
-                    if (modal && !modal.classList.contains('hidden')) {
-                        e.preventDefault();
-                        this.closeModal();
-                    }
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    this.closeModal();
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.moveNext === 'function') KeyboardNav.moveNext();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.movePrev === 'function') KeyboardNav.movePrev();
                 }
-            });
+            }, true);
         },
 
         /**
          * Kavram Listesini Ekrana Bas
          */
-        renderConceptList: function(filter = 'all') {
+        renderConceptList: function (filter = 'all') {
+            this.activeFilter = filter;
             const container = document.getElementById('concept-cards-container');
             if (!container) return;
+            const modal = document.getElementById('bus-concept-modal');
+            const prevFocus = (modal && modal.contains(document.activeElement)) ? document.activeElement : null;
 
-            const filtered = (filter === 'all') 
-                ? BUS_CONCEPTS 
-                : BUS_CONCEPTS.filter(c => c.category === filter);
+            const categoryGroups = {
+                'fren': ['fren'],
+                'erişilebilirlik': ['erişilebilirlik', 'konfor'],
+                'güvenlik': ['güvenlik', 'motor'],
+                'trafik': ['trafik', 'haberleşme']
+            };
+            const allowedCats = categoryGroups[filter];
+            const filtered = (filter === 'all' || !allowedCats)
+                ? BUS_CONCEPTS
+                : BUS_CONCEPTS.filter(c => allowedCats.includes(c.category));
 
             container.innerHTML = filtered.map((c, idx) => `
                 <div class="glass-panel" style="background: rgba(30, 41, 59, 0.7); border: 1.5px solid rgba(56, 189, 248, 0.3); border-radius: 10px; padding: 16px 20px;">
@@ -375,22 +418,32 @@
                     this.speakConcept(id);
                 });
             });
+
+            if (modal && !modal.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+                if (prevFocus && modal.contains(prevFocus)) {
+                    const idx = Array.isArray(KeyboardNav.items) ? KeyboardNav.items.indexOf(prevFocus) : -1;
+                    if (idx >= 0) KeyboardNav.setFocus(idx, false);
+                }
+            }
         },
 
         /**
          * Seçilen Kavramı Baştan Sona Detaylı Seslendir
          */
-        speakConcept: function(conceptId) {
+        speakConcept: function (conceptId) {
             const concept = BUS_CONCEPTS.find(c => c.id === conceptId);
             if (!concept) return;
 
             const fullText = `${concept.title}. Kısayol: ${concept.key}. Ne işe yarar: ${concept.whatIs}. Neden var: ${concept.whyExists}. Nasıl kullanılır: ${concept.howToUse}`;
 
-            if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
-                audio.speak(fullText);
-            }
-            if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
-                audio.updateNvdaLiveRegion("📖 " + fullText);
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playConceptGuide(concept.id, "📖 " + fullText))) {
+                if (typeof audio !== 'undefined' && typeof audio.speak === 'function') {
+                    audio.speak(fullText);
+                }
+                if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') {
+                    audio.updateNvdaLiveRegion("📖 " + fullText);
+                }
             }
             if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
                 UI.showToast(`📖 ${concept.title}`, "info");

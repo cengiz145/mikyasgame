@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TÜRKİYE TURNESİ - OTOBÜS SİMÜLASYONU BAÅLATICI (APP.JS)
+   TÜRKİYE TURNESİ - OTOBÜS SİMÜLASYONU BAŞLATICI (APP.JS)
    ========================================================================== */
 
 // 81 İl Karayolları Mesafeleri js/data.js içerisinde tanımlıdır ve window.sehirlerarasiMesafeler üzerinden erişilir.
@@ -131,7 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     splashScreen.addEventListener('click', dismissSplash);
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && splashScreen && !splashScreen.classList.contains('hidden')) {
+            e.preventDefault();
             dismissSplash();
         }
     });
@@ -350,6 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (filteredCities.length === 0) {
                 listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun il bulunamadı.</li>';
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                 return;
             }
 
@@ -436,6 +438,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (filteredDistricts.length === 0) {
                 listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun ilçe bulunamadı.</li>';
+                if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                 return;
             }
 
@@ -524,11 +527,19 @@ document.addEventListener('DOMContentLoaded', () => {
             if (descEl) descEl.innerText = `${distName} ilçesine ait mahalleler listeleniyor. Serbest seferinizi başlatmak istediğiniz mahalleyi seçin.`;
             if (searchInp) searchInp.placeholder = `🔍 Mahalle ara (örn: Merkez, Cumhuriyet, Atatürk)... `;
 
-            // TEKİRDAĞ GERÇEK BELEDİYE HATLARI (GTFS VERİTABANI)
+            // TEKİRDAĞ GERÇEK BELEDİYE HATLARI (GTFS VERİTABANI - Bozuk İLK DURAK şablonları hariç, Türkçe İ/I duyarlı)
+            const normTrApp = s => String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().trim();
+            const isValidTekulas = r => r && Array.isArray(r.stops) && r.stops.length >= 2 && !/^(İLK DURAK|ILK DURAK|SON DURAK|1\.\s*DURAK)$/i.test(String(r.startStop || (r.stops[0] && r.stops[0].name) || '').trim());
             let tekulasLines = [];
             if (cityName === 'Tekirdağ' && typeof window !== 'undefined' && window.tekulasHatVeritabani) {
-                tekulasLines = window.tekulasHatVeritabani.filter(r => 
-                    r && (r.district === distName || r.originDistrict === distName || r.destDistrict === distName || (r.name && r.name.toLowerCase().includes(distName.toLowerCase())))
+                const dLow = normTrApp(distName);
+                tekulasLines = window.tekulasHatVeritabani.filter(r =>
+                    isValidTekulas(r) && (
+                        normTrApp(r.district) === dLow ||
+                        normTrApp(r.originDistrict) === dLow ||
+                        normTrApp(r.destDistrict) === dLow ||
+                        normTrApp(r.name).includes(dLow)
+                    )
                 );
             }
 
@@ -539,11 +550,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (tekulasLines.length > 0) {
                 let linesToRender = tekulasLines;
                 if (q) {
-                    linesToRender = linesToRender.filter(r => 
-                        (r.name && r.name.toLowerCase().includes(q)) || 
-                        (r.hatNo && r.hatNo.toLowerCase().includes(q)) ||
-                        (r.startStop && r.startStop.toLowerCase().includes(q)) ||
-                        (r.endStop && r.endStop.toLowerCase().includes(q))
+                    const qTr = normTrApp(q);
+                    linesToRender = linesToRender.filter(r =>
+                        normTrApp(r.name).includes(qTr) ||
+                        normTrApp(r.hatNo).includes(qTr) ||
+                        normTrApp(r.startStop).includes(qTr) ||
+                        normTrApp(r.endStop).includes(qTr)
                     );
                 }
 
@@ -679,6 +691,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (itemsToRender.length === 0) {
                     listEl.innerHTML = '<li style="color:#94a3b8; text-align:center; padding:20px;">Aramanıza uygun mahalle bulunamadı.</li>';
+                    if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) KeyboardNav.initForScreen();
                     return;
                 }
 
@@ -764,6 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
             KeyboardNav.initForScreen();
         }
     };
+    window.renderFreePickerCurrentStep = renderFreePickerCurrentStep;
 
     const openDistrictPickerModal = () => {
         const modal = document.getElementById('district-picker-modal');
@@ -834,7 +848,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // TEKULAŞ KATEGORİLİ HAT SEÇİM MENÜSÜ
         const listEl = document.getElementById('district-dest-list');
         const descEl = document.getElementById('district-modal-desc');
-        const tekulasDb = (typeof window !== 'undefined' && window.tekulasHatVeritabani) ? window.tekulasHatVeritabani : (typeof ilceRotalari !== 'undefined' ? ilceRotalari["Tekirdağ"] : []);
+        const rawTekulasDb = (typeof window !== 'undefined' && window.tekulasHatVeritabani) ? window.tekulasHatVeritabani : (typeof ilceRotalari !== 'undefined' ? ilceRotalari["Tekirdağ"] : []);
+        const tekulasDb = (rawTekulasDb || []).filter(r => r && Array.isArray(r.stops) && r.stops.length >= 2 && !/^(İLK DURAK|ILK DURAK|SON DURAK|1\.\s*DURAK)$/i.test(String(r.startStop || (r.stops[0] && r.stops[0].name) || '').trim()));
+        const normTrCat = s => String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();
 
         const renderCategories = () => {
             if (!listEl) return;
@@ -845,15 +861,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 { id: "Süleymanpaşa", icon: "🏙️", title: "Süleymanpaşa Hatları (Merkez)", filter: r => r.district === 'Süleymanpaşa' || r.originDistrict === 'Süleymanpaşa' || r.destDistrict === 'Süleymanpaşa' },
                 { id: "Muratlı", icon: "🚆", title: "Muratlı Hatları (24 km)", filter: r => r.district === 'Muratlı' || r.originDistrict === 'Muratlı' || r.destDistrict === 'Muratlı' },
                 { id: "Çorlu", icon: "🏭", title: "Çorlu Hatları (36 km)", filter: r => r.district === 'Çorlu' || r.originDistrict === 'Çorlu' || r.destDistrict === 'Çorlu' },
-                { id: "Marmaraereğlisi", icon: "🏖️", title: "Marmaraereğlisi Sahil Hatları (38 km)", filter: r => r.district === 'Marmaraereğlisi' || r.originDistrict === 'Marmaraereğlisi' || r.destDistrict === 'Marmaraereğlisi' || (r.name && r.name.toLowerCase().includes('ereğli')) },
-                { id: "Ergene", icon: "⚙️", title: "Ergene & Velimeşe Hatları (45 km)", filter: r => r.district === 'Ergene' || r.district === 'Velimeşe' || r.originDistrict === 'Ergene' || r.destDistrict === 'Ergene' || (r.name && (r.name.toLowerCase().includes('ergene') || r.name.toLowerCase().includes('marmaracık') || r.name.toLowerCase().includes('velimeşe'))) },
+                { id: "Marmaraereğlisi", icon: "🏖️", title: "Marmaraereğlisi Sahil Hatları (38 km)", filter: r => r.district === 'Marmaraereğlisi' || r.originDistrict === 'Marmaraereğlisi' || r.destDistrict === 'Marmaraereğlisi' || normTrCat(r.name).includes('ereğli') || normTrCat(r.name).includes('yeniçiftlik') || normTrCat(r.name).includes('sultanköy') },
+                { id: "Ergene", icon: "⚙️", title: "Ergene & Velimeşe Hatları (45 km)", filter: r => r.district === 'Ergene' || r.district === 'Velimeşe' || r.originDistrict === 'Ergene' || r.destDistrict === 'Ergene' || normTrCat(r.name).includes('ergene') || normTrCat(r.name).includes('marmaracık') || normTrCat(r.name).includes('velimeşe') },
                 { id: "Hayrabolu", icon: "🌻", title: "Hayrabolu Hatları (52 km)", filter: r => r.district === 'Hayrabolu' || r.originDistrict === 'Hayrabolu' || r.destDistrict === 'Hayrabolu' },
                 { id: "Malkara", icon: "🌾", title: "Malkara Hatları (58 km)", filter: r => r.district === 'Malkara' || r.originDistrict === 'Malkara' || r.destDistrict === 'Malkara' },
                 { id: "Çerkezköy", icon: "🏭", title: "Çerkezköy Hatları (62 km)", filter: r => r.district === 'Çerkezköy' || r.originDistrict === 'Çerkezköy' || r.destDistrict === 'Çerkezköy' },
                 { id: "Kapaklı", icon: "🏢", title: "Kapaklı Hatları (67 km)", filter: r => r.district === 'Kapaklı' || r.originDistrict === 'Kapaklı' || r.destDistrict === 'Kapaklı' },
                 { id: "Saray", icon: "🌳", title: "Saray Hatları (78 km)", filter: r => r.district === 'Saray' || r.originDistrict === 'Saray' || r.destDistrict === 'Saray' },
                 { id: "Şarköy", icon: "🍇", title: "Şarköy Sahil Hatları (84 km)", filter: r => r.district === 'Şarköy' || r.originDistrict === 'Şarköy' || r.destDistrict === 'Şarköy' },
-                { id: "İlçeler Arası", icon: "🚌", title: "İlçeler Arası Ekspres Hatlar (11 İlçe Ağı)", filter: r => r.isDistrict || r.district === 'İlçeler Arası' || (r.originDistrict && r.destDistrict && r.originDistrict !== r.destDistrict) },
+                { id: "İlçeler Arası", icon: "🚌", title: "İlçeler Arası Ekspres Hatlar (11 İlçe Ağı)", filter: r => r.district === 'İlçeler Arası' || (r.originDistrict && r.destDistrict && r.originDistrict !== r.destDistrict) || r.isKomsuRoute },
                 { id: "TÜMÜ", icon: "📋", title: "Tüm TEKULAŞ Hatları (11 İlçe Ağı)", filter: () => true }
             ];
 
@@ -1059,24 +1075,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const btnOpenGarageFleet = document.getElementById('btn-open-garage-fleet');
-    if (btnOpenGarageFleet) {
-        btnOpenGarageFleet.addEventListener('click', () => {
-            if (typeof BusFleet !== 'undefined' && BusFleet.openGarageModal) {
-                BusFleet.openGarageModal();
-            }
-        });
-    }
-
-    const btnOpenDealer = document.getElementById('btn-open-dealership');
-    if (btnOpenDealer) {
-        btnOpenDealer.addEventListener('click', () => {
-            if (typeof BusFleet !== 'undefined' && BusFleet.openDealershipModal) {
-                BusFleet.openDealershipModal();
-            }
-        });
-    }
-
     const btnCareer = document.getElementById('btn-mode-career');
     if (btnCareer) {
         btnCareer.addEventListener('click', () => {
@@ -1133,29 +1131,58 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-exit-game').addEventListener('click', () => {
         audio.playSelect();
-        document.getElementById('exit-screen').classList.remove('hidden');
+        const exitScr = document.getElementById('exit-screen');
+        if (exitScr) {
+            exitScr.classList.remove('hidden');
+            if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                KeyboardNav.initForScreen();
+            }
+        }
+        const exitMsg = "Oyundan çıkış ekranı açıldı. İlerlemeniz otomatik olarak kaydedilmiştir. Ana menüye dönmek için Escape tuşuna basabilirsiniz.";
+        if (typeof audio !== 'undefined' && audio.speak) audio.speak(exitMsg);
+        if (typeof audio !== 'undefined' && audio.updateNvdaLiveRegion) audio.updateNvdaLiveRegion(exitMsg);
     });
 
     document.getElementById('btn-clear-cache').addEventListener('click', () => {
         audio.playSelect();
         
-        // Sadece tutulması gerekenleri ayır
+        // Sadece tutulması gereken tüm oyuncu ilerleme, şirket, başarım ve takvim verilerini ayır
         const safeKeys = [
             'otobusUsername',
             'licenseLevel',
+            'driverLicenseLevel',
             'completedTasks',
             'para',
             'playerXP',
             'clockMinutes',
             'unlockedCities',
             'merkezUs',
+            'currentCity',
             'activeDistrict',
+            'activeNeighborhood',
             'selectedBusId',
+            'academyCompleted',
+            'gamePlayMode',
+            'otobusCompany',
+            'otobusDriverId',
+            'otobusPlate',
             'tekulas_owned_buses_v1',
-            'driver_lifetime_stats_v1',
-            'driver_badges_v1',
+            'otobus_company_data_v2',
+            'otobus_company_data',
+            'otobus_community_companies_v1',
+            'tekulas_driver_badges_v2',
+            'tekulas_driver_stats_v2',
+            'tekulas_driver_equipped_title_v1',
+            'tekulas_driver_unlocked_titles_v1',
+            'otobus_highway_data',
             'tekulas_discovered_stops_v1',
-            'copilot_enabled'
+            'otobus_welcome_calendar_v1',
+            'copilot_enabled',
+            'openweather_api_key',
+            'wipe_all_data_20261024_v1',
+            'sim_season_fresh_v2',
+            'driver_lifetime_stats_v1',
+            'driver_badges_v1'
         ];
         const savedData = {};
         
@@ -1192,7 +1219,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof UI !== 'undefined' && UI.switchScreen) {
                 UI.switchScreen('title-screen');
             }
-            const btnStart = document.getElementById('btn-start-city');
+            const btnStart = document.getElementById('btn-mode-career') || document.getElementById('btn-start-city');
             if (btnStart) btnStart.focus();
         });
     }
@@ -1390,6 +1417,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? window.midPoints[destCity]
                     : ((typeof midPoints !== 'undefined' && midPoints[destCity]) ? midPoints[destCity] : null);
 
+                routesData[intercityRouteId].biletFiyat = Math.max(120, Math.round(realDistKm * 1.5));
+
                 if (realDistKm >= 200 && midArr && midArr.length > 0) {
                     const passName = midArr[0];
                     const midLat = Number((lat1 + (lat2 - lat1) * 0.50).toFixed(4));
@@ -1399,13 +1428,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     routesData[intercityRouteId].intermediateStops = [passName];
                     routesData[intercityRouteId].stops = [
-                        { name: startStop, lat: lat1, lon: lon1, anons: `${startStop} kalkış peronundayız. ${destCity} seferi başlıyor.`, bekleyenYolcu: 28, inenYolcu: 0, gercekMesafeSonraki: dist1 },
-                        { name: passName, lat: midLat, lon: midLon, anons: `Önemli geçiş noktası: ${passName}. Yolcularımızın emniyet kemerlerini takmaları rica olunur.`, bekleyenYolcu: 0, inenYolcu: 0, gercekMesafeSonraki: dist2 },
+                        { name: startStop, lat: lat1, lon: lon1, anons: `${startStop} kalkış peronundayız. ${destCity} seferi başlıyor.`, bekleyenYolcu: 28, inenYolcu: 0, garajMesafeKm: 0.85, gercekMesafeSonraki: dist1 },
+                        { name: passName, lat: midLat, lon: midLon, anons: `Önemli geçiş noktası: ${passName}. Yolcularımızın emniyet kemerlerini takmaları rica olunur.`, bekleyenYolcu: 0, inenYolcu: 0, isTransitPass: true, gercekMesafeSonraki: dist2 },
                         { name: endStop, lat: lat2, lon: lon2, anons: `Son durak: ${endStop}. Şehirlerarası seferimiz sona ermiştir.`, bekleyenYolcu: 0, inenYolcu: 28, gercekMesafeSonraki: 0 }
                     ];
                 } else {
                     routesData[intercityRouteId].stops = [
-                        { name: startStop, lat: lat1, lon: lon1, anons: startStop + " kalkış peronundayız. " + destCity + " seferi başlıyor.", bekleyenYolcu: 28, inenYolcu: 0, gercekMesafeSonraki: realDistKm },
+                        { name: startStop, lat: lat1, lon: lon1, anons: startStop + " kalkış peronundayız. " + destCity + " seferi başlıyor.", bekleyenYolcu: 28, inenYolcu: 0, garajMesafeKm: 0.85, gercekMesafeSonraki: realDistKm },
                         { name: endStop, lat: lat2, lon: lon2, anons: "Son durak: " + endStop + ". Şehirlerarası seferimiz sona ermiştir.", bekleyenYolcu: 0, inenYolcu: 28, gercekMesafeSonraki: 0 }
                     ];
                 }
@@ -1450,12 +1479,28 @@ document.addEventListener('DOMContentLoaded', () => {
         listEl.innerHTML = '';
         
         const currentCity = Game.currentCity || "Tekirdağ";
-        const districtList = (typeof ilceRotalari !== 'undefined' && ilceRotalari[currentCity]) 
-            ? ilceRotalari[currentCity] 
-            : (typeof ilceRotalari !== 'undefined' ? ilceRotalari["Tekirdağ"] : []);
+        const curDist = (typeof Game !== 'undefined' && Game.activeDistrict) ? Game.activeDistrict : (localStorage.getItem('activeDistrict') || (currentCity === "Tekirdağ" ? "Süleymanpaşa" : "Merkez"));
+        let districtList = [];
 
-        const curDist = (typeof Game !== 'undefined' && Game.activeDistrict) ? Game.activeDistrict : (localStorage.getItem('activeDistrict') || "Süleymanpaşa");
-        const tkData = (typeof sehirRotalari !== 'undefined' && sehirRotalari["Tekirdağ"] && sehirRotalari["Tekirdağ"].ilcelerBilgisi) ? sehirRotalari["Tekirdağ"].ilcelerBilgisi : null;
+        if (typeof ilceRotalari !== 'undefined' && Array.isArray(ilceRotalari[currentCity])) {
+            districtList = ilceRotalari[currentCity].filter(r => {
+                if (!r || !r.stops || r.stops.length < 2) return false;
+                if (currentCity === "Tekirdağ" && curDist !== 'all') {
+                    return r.isDistrict || r.isBorderRoute || r.isKomsuRoute || r.district === curDist || r.originDistrict === curDist || r.destDistrict === curDist;
+                }
+                return true;
+            });
+        } else if (typeof sehirRotalari !== 'undefined' && sehirRotalari[currentCity] && sehirRotalari[currentCity].ilcelerBilgisi && Array.isArray(sehirRotalari[currentCity].ilcelerBilgisi.liste)) {
+            districtList = sehirRotalari[currentCity].ilcelerBilgisi.liste.slice(0, 12).map(ilce => {
+                return createOrGetFreeRoamRoute(currentCity, ilce.ad || ilce.id, (ilce.ad || ilce.id) + " Genel İlçe Turu");
+            }).filter(Boolean);
+        } else if (typeof window !== 'undefined' && window.TurkeyAdminData && window.TurkeyAdminData[currentCity] && window.TurkeyAdminData[currentCity].districts) {
+            districtList = Object.keys(window.TurkeyAdminData[currentCity].districts).slice(0, 12).map(dName => {
+                return createOrGetFreeRoamRoute(currentCity, dName, dName + " Genel İlçe Turu");
+            }).filter(Boolean);
+        }
+
+        const tkData = (typeof sehirRotalari !== 'undefined' && sehirRotalari[currentCity] && sehirRotalari[currentCity].ilcelerBilgisi) ? sehirRotalari[currentCity].ilcelerBilgisi : null;
         const komsuList = (tkData && tkData.komsuIlceler && tkData.komsuIlceler[curDist]) ? tkData.komsuIlceler[curDist] : [];
 
         const descEl = document.getElementById('district-modal-desc');
@@ -1586,18 +1631,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const cityName = (e.detail && e.detail.city) || (typeof Game !== 'undefined' && Game.currentCity) || "Tekirdağ";
         const districtName = (e.detail && e.detail.district) || (typeof Game !== 'undefined' && Game.activeDistrict) || localStorage.getItem('activeDistrict') || "Süleymanpaşa";
         
-        // Tekirdağ için aktif ilçe rotaları kontrol et
+        // Aktif il ve ilçe rotalarını doğrula (Başka ilin duraklarını asla karıştırma!)
         const task0 = (typeof routesData !== 'undefined') ? routesData["tekirdag_task_0"] : null;
+        const checkDist = (districtName === 'all') ? 'Süleymanpaşa' : districtName;
         const needsRegen = (cityName === "Tekirdağ")
-            ? (!task0 || task0.district !== districtName)
+            ? (!task0 || task0.district !== checkDist)
             : (!routesData || !routesData[`${cityName.toLowerCase()}_task_0`]);
             
-        if (needsRegen) {
-            const realCityStops = (typeof varsayilanSehirDuraklari !== 'undefined' && varsayilanSehirDuraklari[cityName])
-                ? varsayilanSehirDuraklari[cityName]
-                : (typeof varsayilanSehirDuraklari !== 'undefined' ? varsayilanSehirDuraklari["Tekirdağ"] : []);
-            
-            if (typeof generateRoutesFromAPI === 'function') {
+        if (needsRegen && typeof generateRoutesFromAPI === 'function') {
+            if (cityName === "Tekirdağ") {
+                const tkStops = (typeof varsayilanSehirDuraklari !== 'undefined' && varsayilanSehirDuraklari["Tekirdağ"])
+                    ? varsayilanSehirDuraklari["Tekirdağ"]
+                    : [];
+                generateRoutesFromAPI(tkStops, "Tekirdağ", checkDist);
+            } else {
+                const realCityStops = (typeof varsayilanSehirDuraklari !== 'undefined' && Array.isArray(varsayilanSehirDuraklari[cityName]) && varsayilanSehirDuraklari[cityName].length >= 2)
+                    ? varsayilanSehirDuraklari[cityName]
+                    : null;
                 generateRoutesFromAPI(realCityStops, cityName, districtName);
             }
         }
@@ -1635,21 +1685,31 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // B tuşuyla garajdayken brifing dinleme
+    // B tuşuyla garajdayken brifing dinleme (açık modal veya form kutusu yokken)
     window.addEventListener("keydown", (e) => {
-        if (e.key && e.key.toLowerCase() === "b" && !document.getElementById("garage-screen").classList.contains("hidden")) {
-            const btn = document.getElementById("btn-read-briefing");
-            if (btn) btn.click();
+        if (!e.key || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        const activeTag = document.activeElement ? (document.activeElement.tagName || '').toUpperCase() : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+        if (document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)')) return;
+        if (e.key.toLowerCase() === "b") {
+            const garageScr = document.getElementById("garage-screen");
+            if (garageScr && !garageScr.classList.contains("hidden")) {
+                const btn = document.getElementById("btn-read-briefing");
+                if (btn) btn.click();
+            }
         }
     });
 
-    // M tuşu ile Ana Menüden Türkiye Atlasını Doğrudan Açma Kısayolu
+    // M tuşu ile Ana Menüden Türkiye Atlasını Doğrudan Açma Kısayolu (açık modal veya form kutusu yokken)
     window.addEventListener("keydown", (e) => {
-        if (e.key && e.key.toLowerCase() === "m") {
+        if (!e.key || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        if (e.key.toLowerCase() === "m") {
+            const activeTag = document.activeElement ? (document.activeElement.tagName || '').toUpperCase() : '';
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+            if (document.querySelector('.modal:not(.hidden), .modal-overlay:not(.hidden)')) return;
             const titleScr = document.getElementById("title-screen");
             const atlasScr = document.getElementById("atlas-screen");
             if (titleScr && !titleScr.classList.contains("hidden") && (!atlasScr || atlasScr.classList.contains("hidden"))) {
-                if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
                 e.preventDefault();
                 if (typeof audio !== 'undefined' && audio.playSelect) audio.playSelect();
                 if (typeof TurkeyAtlas !== 'undefined' && TurkeyAtlas.open) {
@@ -1682,6 +1742,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-rear-door').addEventListener('click', (e) => {
         Game.toggleRearDoor();
     });
+
+    const btnRamp = document.getElementById('btn-wheelchair-ramp');
+    if (btnRamp) {
+        btnRamp.addEventListener('click', () => {
+            if (typeof Game !== 'undefined' && typeof Game.toggleWheelchairRamp === 'function') {
+                Game.toggleWheelchairRamp();
+            }
+        });
+    }
 
     const btnAllow = document.getElementById('btn-passenger-allow');
     if (btnAllow) {
@@ -1729,7 +1798,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const btnStart = document.getElementById('btn-start-game');
             if (btnStart) {
                 btnStart.onclick = null;
-                btnStart.innerText = "Yeni Bir Oyuna Başla";
+                if (!Game.savedState) btnStart.style.display = 'none';
             }
             UI.renderRoutes(Game.currentCity || "Tekirdağ", Game.completedTasks);
             UI.switchScreen('route-menu');
@@ -1744,7 +1813,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnStart = document.getElementById('btn-start-game');
         if (btnStart) {
             btnStart.onclick = null;
-            btnStart.innerText = "Yeni Bir Oyuna Başla";
+            if (!Game.savedState) btnStart.style.display = 'none';
         }
         
         if (typeof Game !== 'undefined' && Game.playMode === 'career') {

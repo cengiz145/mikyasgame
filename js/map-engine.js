@@ -41,21 +41,31 @@ const MapEngine = {
     // İndeks Tabanlı Durak Kontrolü (Index-Based Lookup - O(1))
     // busPosition: Otobüsün kümülatif katettiği metre
     checkNextStop: function(busPosition) {
-        if (!this.activeRoute || !this.activeRoute.stops) return null;
+        if (!this.activeRoute || !Array.isArray(this.activeRoute.stops) || this.activeRoute.stops.length === 0) return null;
         if (this.currentStopIndex >= this.activeRoute.stops.length) return { finished: true };
 
+        const safeBusPos = (typeof busPosition === 'number' && !isNaN(busPosition)) ? busPosition : 0;
         const targetStop = this.activeRoute.stops[this.currentStopIndex];
-        const distance = targetStop.pos - busPosition;
+        if (!targetStop) return { finished: true };
+        const targetPos = (typeof targetStop.pos === 'number' && !isNaN(targetStop.pos))
+            ? targetStop.pos
+            : ((this.currentStopIndex + 1) * 850);
+        const distance = targetPos - safeBusPos;
 
-        // Durağa 20 metre kala sinyal ver (Sadece 1 kez)
-        if (distance <= 20 && distance > 0 && !this.approachBeepPlayed) {
-            this.playApproachingBeep();
+        // Durağa 100 metre kala bip-bip sinyali ver (Sadece 1 kez)
+        if (distance <= 100 && distance > 15 && !this.approachBeepPlayed) {
+            if (typeof audio !== 'undefined' && typeof audio.playStopApproachBeep === 'function') {
+                audio.playStopApproachBeep();
+            } else {
+                this.playApproachingBeep();
+            }
             this.approachBeepPlayed = true;
         }
 
         // Durağa gelindi
         if (distance <= 0) {
-            this.announceStop(targetStop.name);
+            const isFinal = (this.currentStopIndex + 1 >= this.activeRoute.stops.length);
+            this.announceStop(targetStop.name, isFinal);
             this.approachBeepPlayed = false;
             this.currentStopIndex++;
             
@@ -63,7 +73,7 @@ const MapEngine = {
                 arrived: true,
                 stop: targetStop,
                 nextIndex: this.currentStopIndex,
-                isFinal: (this.currentStopIndex >= this.activeRoute.stops.length)
+                isFinal: isFinal
             };
         }
 
@@ -76,9 +86,14 @@ const MapEngine = {
 
     // Web Audio Synthesized Bip Sinyali (0 KB RAM, dosya yükleme yok)
     playApproachingBeep: function() {
-        if (typeof audio !== 'undefined' && audio.ctx) {
+        if (typeof audio !== 'undefined' && audio.ctx && !audio.isMuted) {
+            const volScale = (typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+            if (volScale <= 0.01) return;
             try {
                 const ctx = audio.ctx;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                    ctx.resume().catch(() => {});
+                }
                 const now = ctx.currentTime;
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
@@ -86,23 +101,27 @@ const MapEngine = {
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(1046.5, now); // C6 berrak yaklaşma tonu
                 gain.gain.setValueAtTime(0.001, now);
-                gain.gain.linearRampToValueAtTime(0.35, now + 0.01);
+                gain.gain.linearRampToValueAtTime(Math.max(0.002, 0.35 * volScale), now + 0.01);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(audio.masterGain || ctx.destination);
+                osc.onended = () => {
+                    try { osc.disconnect(); gain.disconnect(); } catch (e) {}
+                };
                 osc.start(now);
-                osc.stop(now + 0.12);
+                osc.stop(now + 0.13);
             } catch (e) {}
         }
     },
 
     // Ekran Okuyucu ve TTS Anonsu (Sıfır önceden yüklenmiş ses dosyası)
-    announceStop: function(stopName) {
+    announceStop: function(stopName, isFinal = false) {
+        const safeName = stopName || 'Durak';
         if (typeof audio !== 'undefined' && typeof audio.playBusAnnouncement === 'function') {
-            audio.playBusAnnouncement('arrive', stopName);
+            audio.playBusAnnouncement('arrive', safeName, { isFinal: !!isFinal });
         } else {
-            const msg = `Durağımız: ${stopName}. Kapılar açılıyor.`;
+            const msg = isFinal ? `Son durak: ${safeName}.` : `Durağımız: ${safeName}.`;
             if (typeof audio !== 'undefined') {
                 if (typeof audio.playStopChime === 'function') audio.playStopChime();
                 if (typeof audio.speak === 'function') audio.speak(msg);

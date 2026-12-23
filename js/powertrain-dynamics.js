@@ -14,6 +14,17 @@
         fanActive: false,
         lastFanSoundTime: 0,
         lastHighTempWarningTime: 0,
+        resetState: function() {
+            if (this.fanActive) {
+                this.fanActive = false;
+                if (typeof audio !== 'undefined' && typeof audio.stopRadiatorFan === 'function') {
+                    audio.stopRadiatorFan();
+                }
+            }
+            this._lastPassCount = undefined;
+            this._lastRefreshmentTime = 0;
+            this.lastHighTempWarningTime = 0;
+        },
 
         /**
          * Saat dilimine göre yolcu ve trafik talep çarpanı
@@ -67,21 +78,22 @@
          */
         updateThermodynamics: function(game, deltaTime) {
             if (!game) return;
+            deltaTime = (typeof deltaTime === 'number' && !isNaN(deltaTime) && deltaTime > 0) ? Math.min(deltaTime, 0.1) : 0.016;
 
             // Varsayılan motor sıcaklığı, yağ basıncı, turbo, 24V akü ve kabin iklimlendirme başlatma
             if (typeof game.engineCoolantTemp !== 'number' || isNaN(game.engineCoolantTemp)) {
                 game.engineCoolantTemp = 89.0;
             }
-            if (typeof game.engineOilPressure !== 'number') {
+            if (typeof game.engineOilPressure !== 'number' || isNaN(game.engineOilPressure)) {
                 game.engineOilPressure = 4.8;
             }
-            if (typeof game.turboBoostBar !== 'number') {
+            if (typeof game.turboBoostBar !== 'number' || isNaN(game.turboBoostBar)) {
                 game.turboBoostBar = 0.0;
             }
-            if (typeof game.batteryVoltage !== 'number') {
+            if (typeof game.batteryVoltage !== 'number' || isNaN(game.batteryVoltage)) {
                 game.batteryVoltage = 24.4;
             }
-            const ambient = (typeof game.temperature === 'number') ? game.temperature : 18.0;
+            const ambient = (typeof game.temperature === 'number' && !isNaN(game.temperature)) ? game.temperature : 18.0;
             if (typeof game.busTemperature !== 'number' || isNaN(game.busTemperature)) {
                 game.busTemperature = 22.0;
             }
@@ -126,14 +138,26 @@
                 this._lastPassCount = passCount;
             }
 
-            // Uzun yol otobüslerinde seyir halindeyken muavinin çay/kek servisi yapması (her 4-5 dakikada bir doğal yaşam)
-            if (isCoach && game.isDriving && game.speed > 55 && passCount >= 8) {
+            // Uzun yol otobüslerinde seyir halindeyken muavinin çay/kek servisi yapması (manuel I ikramıyla senkronize, her 4-5 dakikada bir doğal yaşam)
+            const isTrainingTrip = !!(game.activeRouteData && (game.activeRouteData.isTraining || game.activeRouteData.emptyBus));
+            if (isCoach && !isTrainingTrip && game.isDriving && game.speed > 55 && passCount >= 8 && !doorsOpen) {
                 const nowMs = Date.now();
                 if (!this._lastRefreshmentTime) this._lastRefreshmentTime = nowMs;
-                if (nowMs - this._lastRefreshmentTime > 260000) {
+                const lastAnyCatering = Math.max(this._lastRefreshmentTime, game.lastCateringTime || 0);
+                if (nowMs - lastAnyCatering > 260000) {
                     this._lastRefreshmentTime = nowMs;
+                    game.lastCateringTime = nowMs;
                     if (typeof audio !== 'undefined' && typeof audio.playFullRefreshmentService === 'function') {
                         audio.playFullRefreshmentService();
+                    }
+                    if (typeof game.passengerComfort === 'number') {
+                        game.passengerComfort = Math.min(100, game.passengerComfort + 3);
+                    }
+                    if (typeof CompanySystem !== 'undefined' && typeof CompanySystem.boostSatisfaction === 'function') {
+                        CompanySystem.boostSatisfaction(0.05);
+                    }
+                    if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
+                        UI.showToast("☕ Muavin yolculara otomatik çay ve kek ikramı yaptı (+3 Konfor)", "info");
                     }
                 }
             }
@@ -141,7 +165,7 @@
             if (!isRunning) {
                 // Motor kapalıyken yavaşça ortam sıcaklığına soğur, turbo ve yağ basıncı sıfırlanır
                 if (game.engineCoolantTemp > ambient) {
-                    game.engineCoolantTemp -= (0.25 * deltaTime);
+                    game.engineCoolantTemp = Math.max(ambient, game.engineCoolantTemp - (0.25 * deltaTime));
                 }
                 game.engineOilPressure = 0.0;
                 game.turboBoostBar = Math.max(0, game.turboBoostBar - (2.5 * deltaTime));
@@ -176,10 +200,11 @@
             game.engineOilPressure = Math.max(1.5, Math.min(5.5, 3.2 + (rpm / 2500) * 2.2 - oilLoss));
 
             // 5. CANLI TURBOŞARJ BASINCI (0.0 - 2.4 Bar) VE AKUSTİK NEFES
-            const isThrottle = !!(game.keys && (game.keys.w || game.keys.arrowup));
+            const canMoveNow = !!(game.isDriving && !doorsOpen && !game.isRampDeployed && !game.isLuggageOpen && !game.isHandbrakeOn && !game.isEmergencyBrakeLocked);
+            const isThrottle = !!(canMoveNow && game.keys && (game.keys.w || game.keys.arrowup));
             const slope = (typeof game.currentSlopePct === 'number') ? game.currentSlopePct : 0;
             let targetBoost = 0.05;
-            if (isThrottle && rpm > 1000) {
+            if (isThrottle && (game.speed || 0) > 8 && rpm > 1100) {
                 const rpmFactor = Math.min(1.0, Math.max(0.0, (rpm - 1000) / 1300));
                 const hillLoad = (slope > 0) ? Math.min(0.45, slope * 0.06) : 0;
                 const healthFactor = Math.max(0.6, 1.0 - (engineDmg * 0.004));
@@ -227,13 +252,13 @@
             const chipWearMult = (activeChip && activeChip.activeMode) ? activeChip.activeMode.wearMultiplier : 1.0;
             const chipHeatOffset = (activeChip && activeChip.activeMode) ? activeChip.activeMode.heatOffset : 0.0;
 
-            // 5. Dik yokuş aşağı retardersiz sürekli ayak freni kullanımı -> Fren balataları aşınması
-            if (game.busDamage && slope <= -2.5 && game.isBrakeKeyDown && (!game.retarderLevel || game.retarderLevel === 0) && game.speed > 35) {
+            // 5. Dik yokuş aşağı retardersiz sürekli ayak freni kullanımı -> Fren balataları aşınması (Boş eğitim seferlerinde aşınma olmaz)
+            if (!isTrainingTrip && game.busDamage && slope <= -2.5 && game.isBrakeKeyDown && (!game.retarderLevel || game.retarderLevel === 0) && game.speed > 35) {
                 game.busDamage.brakes = Math.min(100, (game.busDamage.brakes || 0) + (0.45 * chipWearMult * deltaTime));
             }
 
             // 6. Aşırı devirde (>2450 RPM) uzun süre zorlama -> Şanzıman hafif aşınma
-            if (game.busDamage && rpm > 2450 && isThrottle) {
+            if (!isTrainingTrip && game.busDamage && rpm > 2450 && isThrottle) {
                 game.busDamage.transmission = Math.min(100, (game.busDamage.transmission || 0) + (0.15 * chipWearMult * deltaTime));
             }
 
@@ -272,25 +297,34 @@
                 }
             }
 
-            // Aşırı Hararet (110°C üzeri) -> Sessiz termal koruma ve motor bloğu yıpranması
+            // Aşırı Hararet (110°C üzeri) -> Sessiz termal koruma ve motor bloğu yıpranması (boş eğitim seferlerinde hasar yazılmaz, sağlık 25 altına düşürülmez)
             if (game.engineCoolantTemp >= 110.0 && game.busDamage) {
                 game.engineCoolantTemp -= (0.45 * deltaTime);
-                game.busDamage.engine = Math.min(100, (game.busDamage.engine || 0) + (0.15 * chipWearMult * deltaTime));
-                game.busDamage.health = Math.max(0, (game.busDamage.health || 100) - (0.08 * chipWearMult * deltaTime));
+                if (!isTrainingTrip) {
+                    game.busDamage.engine = Math.min(100, (game.busDamage.engine || 0) + (0.15 * chipWearMult * deltaTime));
+                    const curHealth = (typeof game.busDamage.health === 'number') ? game.busDamage.health : 100;
+                    if (curHealth > 25) {
+                        game.busDamage.health = Math.max(25, curHealth - (0.08 * chipWearMult * deltaTime));
+                    }
+                }
             }
 
-            // Aşırı Hararet İkazı (106°C ve üzeri)
+            // Aşırı Hararet İkazı (105°C ve üzeri -> En arka koltuktaki yolcular yanık/sıcaklık hisseder!)
             const now = Date.now();
-            if (game.engineCoolantTemp >= 106.0 && (now - this.lastHighTempWarningTime > 15000)) {
+            if (game.engineCoolantTemp >= 105.0 && (now - (this.lastHighTempWarningTime || 0) > 15000)) {
                 this.lastHighTempWarningTime = now;
                 const warnMsg = `Dikkat! Motor harareti ${Math.round(game.engineCoolantTemp)} dereceye ulaştı! Vitesi düşürün veya aracı rölantide soğutun.`;
-                if (typeof audio !== 'undefined' && typeof audio.speak === 'function') audio.speak(warnMsg);
+                const humanOverheat = (typeof window !== 'undefined' && window.HumanNpcVoices && typeof window.HumanNpcVoices.onEngineOverheatCabin === 'function')
+                    ? window.HumanNpcVoices.onEngineOverheatCabin(game.passengersOnBoard)
+                    : false;
+                if (!humanOverheat && typeof audio !== 'undefined' && typeof audio.speak === 'function') audio.speak(warnMsg);
                 if (typeof audio !== 'undefined' && typeof audio.updateNvdaLiveRegion === 'function') audio.updateNvdaLiveRegion("🚨 " + warnMsg);
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🚨 Yüksek Hararet İkazı (" + Math.round(game.engineCoolantTemp) + "°C)", "error");
             }
 
-            // Hararet alt ve üst limit sınırlaması
-            game.engineCoolantTemp = Math.max(20.0, Math.min(125.0, game.engineCoolantTemp));
+            // Hararet alt ve üst limit sınırlaması (Kışın soğuk havada ortam sıcaklığının üzerine yapay sıçrama yapmaz)
+            const minCoolantTemp = Math.min(ambient, 20.0);
+            game.engineCoolantTemp = Math.max(minCoolantTemp, Math.min(125.0, game.engineCoolantTemp));
         },
 
         /**
@@ -299,7 +333,8 @@
         speakTelemetryReport: function(game) {
             if (!game) return;
 
-            const clockMin = (typeof game.clockMinutes === 'number') ? game.clockMinutes : 480;
+            const rawClockMin = (typeof game.clockMinutes === 'number' && !isNaN(game.clockMinutes)) ? game.clockMinutes : 480;
+            const clockMin = ((Math.floor(rawClockMin) % 1440) + 1440) % 1440;
             const curHH = String(Math.floor(clockMin / 60)).padStart(2, '0');
             const curMM = String(Math.floor(clockMin % 60)).padStart(2, '0');
             

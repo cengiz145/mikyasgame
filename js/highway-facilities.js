@@ -38,7 +38,7 @@
                 desc: "Türkiye'nin en ünlü dağ tesisi. Karlı ve sisli gecelerde sıcak mercimek çorbası ve fındık helvasıyla kaptanların sığınağı.",
                 specialties: [
                     { id: "bolu_corba", name: "Bolu Dağı Sıcak Mercimek Çorbası", price: 65, effectDesc: "Uykuyu dağıtır, dikkati ve enerjiyi zirveye taşır (+40 Enerji)" },
-                    { id: "bolu_kofte", name: "Bolu Dağı Islama Köftesi", price: 145, effectDesc: "Şoförün karnını doyurur, sürüş odaklanması %100" },
+                    { id: "bolu_kofte", name: "Bolu Mengen Aşçı Kebabı & Izgara Köfte", price: 145, effectDesc: "Kaptanın karnını doyurur, sürüş odaklanması %100" },
                     { id: "bolu_helva", name: "Fındıklı Bolu Dağı Helvası", price: 55, effectDesc: "Geleneksel tatlı molası, moral artırır" }
                 ]
             },
@@ -250,6 +250,7 @@
 
         loadData: function () {
             try {
+                if (typeof localStorage === 'undefined') return;
                 const raw = localStorage.getItem(this.STORAGE_KEY);
                 if (raw) {
                     const parsed = JSON.parse(raw);
@@ -262,23 +263,33 @@
 
         saveData: function () {
             try {
+                if (typeof localStorage === 'undefined') return;
                 localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.data));
             } catch (e) {
                 console.warn("[HighwayFacilities] Veri kaydetme hatası:", e);
             }
         },
 
+        _getSynthScale: function () {
+            if (typeof audio !== 'undefined' && audio.isMuted) return 0;
+            const s = (typeof audio !== 'undefined' && typeof audio.gameSoundVolume === 'number') ? audio.gameSoundVolume : 1.0;
+            return s <= 0.01 ? 0 : Math.min(1.0, s);
+        },
+
         // Web Audio Synthesizer: HGS Elektronik Anten Okuma Sesi ("DİİİT!")
         playHgsBeep: function () {
             try {
+                const scale = this._getSynthScale();
+                if (scale <= 0) return;
                 const ctx = this.getAudioCtx();
                 if (!ctx) return;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(1760, ctx.currentTime); // A6 tonu
                 osc.frequency.setValueAtTime(2200, ctx.currentTime + 0.08); // C#7 onay tonu
-                gain.gain.setValueAtTime(0.35, ctx.currentTime);
+                gain.gain.setValueAtTime(Math.max(0.002, 0.35 * scale), ctx.currentTime);
                 gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
@@ -292,14 +303,17 @@
         // Web Audio Synthesizer: Yetersiz Bakiye İkaz Sesi ("Dİ-Dİ-DİT!")
         playHgsWarningBeep: function () {
             try {
+                const scale = this._getSynthScale();
+                if (scale <= 0) return;
                 const ctx = this.getAudioCtx();
                 if (!ctx) return;
-                [0, 0.1, 0.2].forEach((t, i) => {
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+                [0, 0.1, 0.2].forEach((t) => {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
                     osc.type = 'sawtooth';
                     osc.frequency.setValueAtTime(880, ctx.currentTime + t);
-                    gain.gain.setValueAtTime(0.3, ctx.currentTime + t);
+                    gain.gain.setValueAtTime(Math.max(0.002, 0.3 * scale), ctx.currentTime + t);
                     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.08);
                     osc.connect(gain);
                     gain.connect(ctx.destination);
@@ -312,8 +326,11 @@
         // Web Audio Synthesizer: Tesis Cam Silme & Yıkama Sesi
         playWindowWashSound: function () {
             try {
+                const scale = this._getSynthScale();
+                if (scale <= 0) return;
                 const ctx = this.getAudioCtx();
                 if (!ctx) return;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
                 const bufferSize = Math.floor(ctx.sampleRate * 1.6);
                 const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
                 const data = buffer.getChannelData(0);
@@ -327,7 +344,7 @@
                 filter.frequency.setValueAtTime(1400, ctx.currentTime);
                 filter.frequency.linearRampToValueAtTime(700, ctx.currentTime + 1.5);
                 const gain = ctx.createGain();
-                gain.gain.setValueAtTime(0.25, ctx.currentTime);
+                gain.gain.setValueAtTime(Math.max(0.002, 0.25 * scale), ctx.currentTime);
                 gain.gain.linearRampToValueAtTime(0.001, ctx.currentTime + 1.5);
                 noise.connect(filter);
                 filter.connect(gain);
@@ -339,14 +356,17 @@
         // Web Audio Synthesizer: Çay Bardağı & Kaşık Şıngırtısı
         playTeaChime: function () {
             try {
+                const scale = this._getSynthScale();
+                if (scale <= 0) return;
                 const ctx = this.getAudioCtx();
                 if (!ctx) return;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
                 [3200, 4800, 5600].forEach((freq, idx) => {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
                     osc.type = 'triangle';
                     osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.05);
-                    gain.gain.setValueAtTime(0.2, ctx.currentTime + idx * 0.05);
+                    gain.gain.setValueAtTime(Math.max(0.002, 0.2 * scale), ctx.currentTime + idx * 0.05);
                     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.05 + 0.22);
                     osc.connect(gain);
                     gain.connect(ctx.destination);
@@ -359,14 +379,17 @@
         // Web Audio Synthesizer: Tırtıklı Emniyet Şeridi Sesi (Rumble Strips)
         playRumbleSound: function () {
             try {
+                const scale = this._getSynthScale();
+                if (scale <= 0) return;
                 const ctx = this.getAudioCtx();
                 if (!ctx) return;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = 'sawtooth';
                 osc.frequency.setValueAtTime(50, ctx.currentTime);
                 osc.frequency.linearRampToValueAtTime(65, ctx.currentTime + 0.3);
-                gain.gain.setValueAtTime(0.25, ctx.currentTime);
+                gain.gain.setValueAtTime(Math.max(0.002, 0.25 * scale), ctx.currentTime);
                 gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
@@ -382,23 +405,27 @@
 
             if (this.data.hgsBalance >= cost) {
                 this.data.hgsBalance -= cost;
-                this.data.totalTollsPaid += cost;
+                this.data.totalTollsPaid = (this.data.totalTollsPaid || 0) + cost;
                 this.saveData();
                 this.updateHudHgs();
 
                 this.playHgsBeep();
                 const msg = `🏷️ HGS: ${toll.name} geçişi onaylandı. ${cost} ₺ tahsil edildi. Kalan HGS Bakiyeniz: ${this.data.hgsBalance} ₺. Hayırlı yolculuklar kaptan!`;
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(msg, "success");
-                if (typeof audio !== 'undefined' && audio.speak) {
-                    audio.speak(`He Ge Se: ${cost} lira tahsil edildi. Kalan bakiyeniz ${this.data.hgsBalance} lira.`);
+                if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playHgsStatus(true, msg))) {
+                    if (typeof audio !== 'undefined' && audio.speak) {
+                        audio.speak(`He Ge Se: ${cost} lira tahsil edildi. Kalan bakiyeniz ${this.data.hgsBalance} lira.`);
+                    }
                 }
             } else {
                 this.playHgsWarningBeep();
                 const diff = cost - this.data.hgsBalance;
-                const warnMsg = `⚠️ HGS Yetersiz Bakiye! ${toll.name} ücreti ${cost} ₺, bakiyeniz ${this.data.hgsBalance} ₺. İhlalli geçiş kaydedildi! Ceza yememek için Y tuşuyla bakiye yükleyiniz.`;
+                const warnMsg = `⚠️ HGS Yetersiz Bakiye! ${toll.name} ücreti ${cost} ₺, bakiyeniz ${this.data.hgsBalance} ₺. İhlalli geçiş kaydedildi! Ceza yememek için Alt+H tuşuyla bakiye yükleyiniz.`;
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(warnMsg, "warning");
-                if (typeof audio !== 'undefined' && audio.speak) {
-                    audio.speak("Dikkat! He Ge Se yetersiz bakiye! İhlalli geçiş uyarısı.");
+                if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playHgsStatus(false, warnMsg))) {
+                    if (typeof audio !== 'undefined' && audio.speak) {
+                        audio.speak("Dikkat! He Ge Se yetersiz bakiye! İhlalli geçiş uyarısı.");
+                    }
                 }
             }
         },
@@ -461,8 +488,10 @@
             this.playTeaChime();
             const msg = `🍲 Afiyet olsun! ${(fac && fac.name) || 'Tesis'}'nde ${(spec && spec.name) || 'Yemek'} yediniz (${(spec && spec.price) || 0} ₺). ${(spec && spec.effectDesc) || ''}.`;
             if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(msg, "success");
-            if (typeof audio !== 'undefined' && audio.speak) {
-                audio.speak(`Afiyet olsun kaptan! ${spec.name} yediniz. Zindelik ve enerjiniz arttı.`);
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playFoodServed(spec.name))) {
+                if (typeof audio !== 'undefined' && audio.speak) {
+                    audio.speak(`Afiyet olsun kaptan! ${spec.name} yediniz. Zindelik ve enerjiniz arttı.`);
+                }
             }
         },
 
@@ -487,26 +516,42 @@
             this.playTeaChime();
             const msg = "☕ Tesis çay ocağından demli tavşan kanı çayınızı yudumladınız (-15 ₺). Uykunuz tamamen dağıldı!";
             if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(msg, "info");
-            if (typeof audio !== 'undefined' && audio.speak) audio.speak("Tavşan kanı demli çayınızı yudumladınız. Uykunuz tamamen dağıldı kaptan!");
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playTeaServed())) {
+                if (typeof audio !== 'undefined' && audio.speak) audio.speak("Tavşan kanı demli çayınızı yudumladınız. Uykunuz tamamen dağıldı kaptan!");
+            }
         },
 
         // Ön Camı & Farları Yıkatma
         // Tesis Akaryakıt İstasyonundan Mazot Doldur
         refuelBus: function () {
             if (typeof Game === 'undefined') return;
+            if (Game.isDriving && (Game.speed || 0) > 3) {
+                const moveWarn = "Güvenlik: Otobüs hareket halindeyken akaryakıt ikmali yapılamaz! Önce aracı durdurunuz.";
+                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛑 " + moveWarn, "warning");
+                if (typeof audio !== 'undefined' && audio.speak) audio.speak(moveWarn);
+                return;
+            }
             const cap = (typeof Game.getFuelCapacity === 'function') ? Game.getFuelCapacity() : (Game.fuelTankCapacity || 500);
             const current = (Game.currentFuelLiters !== undefined) ? Game.currentFuelLiters : cap;
             const needed = Math.max(0, cap - current);
             if (needed <= 1) {
                 const fullMsg = `Deponuz zaten tamamen dolu (%${Math.floor((current / cap) * 100)} - ${Math.floor(current)} L).`;
                 if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(fullMsg, "info");
-                if (typeof audio !== 'undefined' && audio.speak) audio.speak(fullMsg);
+                if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playFuelAlreadyFull())) {
+                    if (typeof audio !== 'undefined' && audio.speak) audio.speak(fullMsg);
+                }
                 return;
             }
             Game.refuel();
         },
 
         washWindshield: function () {
+            if (typeof Game !== 'undefined' && Game.isDriving && (Game.speed || 0) > 3) {
+                const moveWarn = "Güvenlik: Otobüs hareket halindeyken ön cam ve far yıkama yapılamaz! Önce aracı durdurunuz.";
+                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛑 " + moveWarn, "warning");
+                if (typeof audio !== 'undefined' && audio.speak) audio.speak(moveWarn);
+                return;
+            }
             let washFee = 40;
             let washDiscountNote = "";
             if (typeof CompanySystem !== 'undefined' && typeof CompanySystem.getInstitutionLevel === 'function') {
@@ -542,16 +587,47 @@
             const feeText = washFee > 0 ? `(-${washFee} ₺${washDiscountNote})` : `(ÜCRETSİZ!${washDiscountNote})`;
             const msg = `🧼 Tesis personeli otobüsün ön camını ve farlarını tazyikli su ve fırçayla pırıl pırıl yıkadı ${feeText}. Görüş açınız mükemmel!`;
             if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(msg, "success");
-            if (typeof audio !== 'undefined' && audio.speak) {
-                audio.speak("Otobüsün ön camı ve farları yıkandı. Gece görüşünüz maksimuma çıktı.");
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playWashBoyDone())) {
+                if (typeof audio !== 'undefined' && audio.speak) {
+                    audio.speak("Otobüsün ön camı ve farları yıkandı. Gece görüşünüz maksimuma çıktı.");
+                }
             }
         },
 
         // 30 Dk Yolcu İhtiyaç Molası Başlat & Muavin Anonsu
         startPassengerBreak: function () {
+            if (typeof Game !== 'undefined') {
+                if (Game.isDriving && Game.speed > 3) {
+                    const moveWarn = "Güvenlik: Otobüs hareket halindeyken yolcu ihtiyaç molası verilemez! Önce aracı güvenli biçimde durdurunuz.";
+                    if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("🛑 " + moveWarn, "warning");
+                    if (typeof audio !== 'undefined' && audio.speak) audio.speak(moveWarn);
+                    return;
+                }
+                if ((Game.passengersOnBoard || 0) <= 0) {
+                    const emptyWarn = "Otobüste şu an yolcu bulunmuyor. İhtiyaç molası yalnızca yolculu seferlerde verilebilir.";
+                    if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("👥 " + emptyWarn, "info");
+                    if (typeof audio !== 'undefined' && audio.speak) audio.speak(emptyWarn);
+                    return;
+                }
+                if (this.isBreakActive) {
+                    const activeWarn = "Yolcu ihtiyaç molası zaten devam ediyor.";
+                    if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("⏳ " + activeWarn, "info");
+                    if (typeof audio !== 'undefined' && audio.speak) audio.speak(activeWarn);
+                    return;
+                }
+                const stopKey = `${Game.activeRouteId || 'route'}_${Game.currentStopIndex || 0}`;
+                if (this._lastBreakStopKey === stopKey) {
+                    const repeatWarn = "Bu etapta yolcular zaten mola yaptı. Bir sonraki durak veya etapta tekrar mola verebilirsiniz.";
+                    if (typeof UI !== 'undefined' && UI.showToast) UI.showToast("☕ " + repeatWarn, "info");
+                    if (typeof audio !== 'undefined' && audio.speak) audio.speak(repeatWarn);
+                    return;
+                }
+                this._lastBreakStopKey = stopKey;
+            }
+
             const fac = this.facilities[this.currentFacilityIndex] || this.facilities[0];
             this.isBreakActive = true;
-            this.data.visitedFacilitiesCount++;
+            this.data.visitedFacilitiesCount = (this.data.visitedFacilitiesCount || 0) + 1;
 
             // Konfor %100 olur
             if (typeof Game !== 'undefined') {
@@ -565,11 +641,15 @@
                 const bonus = Math.round(tipsEarned * (activeBus.tipBonusPercent / 100));
                 tipsEarned += bonus;
             }
-            this.data.totalBreakTipsEarned += tipsEarned;
+            this.data.totalBreakTipsEarned = (this.data.totalBreakTipsEarned || 0) + tipsEarned;
             if (typeof Game !== 'undefined') {
                 Game.addMoney(tipsEarned);
             }
             this.saveData();
+
+            const companyLabel = (typeof CompanySystem !== 'undefined' && CompanySystem.data && CompanySystem.data.companyName)
+                ? CompanySystem.data.companyName
+                : ((typeof Game !== 'undefined' && Game.currentCity) ? `${Game.currentCity} Seyahat` : 'Şehirlerarası Otobüs');
 
             // Klasik Efsane Muavin Anonsu
             const muavinText = `Sayın yolcularımız, ${fac.name}'ne varmış bulunmaktayız. Kaptanımız 30 dakika ihtiyaç molası vermiştir. Lütfen peron numaranızı ve araç plakanızı unutmayınız. Hayırlı dinlenmeler dileriz.`;
@@ -577,19 +657,23 @@
             if (typeof UI !== 'undefined' && UI.showToast) {
                 UI.showToast(`📢 [Muavin Anonsu] 30 Dk İhtiyaç Molası Başladı! (+${tipsEarned || 0} ₺ Yolcu Bahşişi)`, "success");
             }
-            if (typeof audio !== 'undefined' && audio.speak) {
-                audio.speak(muavinText);
+            if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playFacilityBreakStart())) {
+                if (typeof audio !== 'undefined' && audio.speak) {
+                    audio.speak(muavinText);
+                }
             }
 
-            // 5 saniye sonra kalkış anonsunu hazırla
+            // 12 saniye sonra kalkış anonsunu hazırla
             if (this.breakTimer) clearTimeout(this.breakTimer);
             this.breakTimer = setTimeout(() => {
-                const departAnnounce = `Tekirdağ Seyahat yolcuları, ihtiyaç molanız sona ermiştir. Aracınız hareket etmek üzeredir, lütfen yerlerinizi alınız!`;
+                const departAnnounce = `${companyLabel} yolcuları, ihtiyaç molanız sona ermiştir. Aracınız hareket etmek üzeredir, lütfen yerlerinizi alınız!`;
                 if (typeof UI !== 'undefined' && UI.showToast) {
                     UI.showToast("🔔 [Peron Anonsu] Otobüs hareket etmek üzere! Lütfen yerlerinizi alınız.", "info");
                 }
-                if (typeof audio !== 'undefined' && audio.speak) {
-                    audio.speak(departAnnounce);
+                if (!(typeof window.HumanNpcVoices !== 'undefined' && window.HumanNpcVoices.playFacilityBreakEnd())) {
+                    if (typeof audio !== 'undefined' && audio.speak) {
+                        audio.speak(departAnnounce);
+                    }
                 }
                 this.isBreakActive = false;
             }, 12000);
@@ -597,7 +681,7 @@
 
         // HUD Elemanlarını Ekle
         injectHudElements: function () {
-            const container = document.getElementById('hud-indicators');
+            const container = document.getElementById('hud-indicators') || document.getElementById('cockpit-status-bar');
             if (!container) return;
 
             if (!document.getElementById('hud-facility-btn')) {
@@ -633,8 +717,10 @@
         // Tuş Bağlantıları (Shift+J = Mola/Tesis, Alt+H = HGS Gişe & Bakiye)
         setupKeyBindings: function () {
             window.addEventListener('keydown', (e) => {
-                const k = e.key.toLowerCase();
-                if (['input', 'textarea'].includes(document.activeElement.tagName.toLowerCase())) return;
+                if (!e.key && !e.code) return;
+                const k = (e.key || '').toLowerCase();
+                const activeTag = (document.activeElement && document.activeElement.tagName) ? document.activeElement.tagName.toLowerCase() : '';
+                if (['input', 'textarea', 'select'].includes(activeTag) || (document.activeElement && document.activeElement.isContentEditable)) return;
 
                 // Shift + J: Dinlenme Tesisi Menüsü (J tek başına son durakta Kayıp Eşya teftişidir)
                 if (e.shiftKey && !e.altKey && !e.ctrlKey && (k === 'j' || e.code === 'KeyJ')) {
@@ -673,15 +759,21 @@
             if (!modal) return;
             modal.classList.remove('hidden');
             this.renderFacilityContent();
+            if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+            }
 
             const fac = this.facilities[this.currentFacilityIndex];
-            const msg = `Dinlenme Tesisleri Menüsü açıldı. Şu anki tesis: ${fac.name}. Mola vermek veya lezzet siparişi vermek için seçenekleri inceleyebilirsiniz.`;
+            const msg = `Dinlenme Tesisleri Menüsü açıldı. Şu anki tesis: ${fac.name}. Sağ ve sol ok tuşlarıyla mola, akaryakıt ve lezzet seçeneklerini inceleyebilirsiniz.`;
             if (typeof audio !== 'undefined' && audio.speak) audio.speak(msg);
         },
 
         closeFacilityModal: function () {
             const modal = document.getElementById('facility-modal');
             if (modal) modal.classList.add('hidden');
+            if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+            }
         },
 
         openHgsModal: function () {
@@ -690,6 +782,9 @@
             if (!modal) return;
             modal.classList.remove('hidden');
             this.renderHgsModal();
+            if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+            }
 
             const msg = `HGS Otoyol Gişe Sistemi açıldı. Güncel HGS bakiyeniz: ${this.data.hgsBalance} lira.`;
             if (typeof audio !== 'undefined' && audio.speak) audio.speak(msg);
@@ -698,6 +793,9 @@
         closeHgsModal: function () {
             const modal = document.getElementById('hgs-modal');
             if (modal) modal.classList.add('hidden');
+            if (typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+            }
         },
 
         injectFacilityModal: function () {
@@ -715,7 +813,7 @@
                                 Bolu Dağı çorbası, Susurluk tostu, tavşan kanı çay, cam yıkama ve muavin ihtiyaç molası anonsları.
                             </p>
                         </div>
-                        <button id="btn-close-facility-modal" class="modern-btn" style="padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid #ef4444; color: #ef4444; font-size: 1.1rem; cursor: pointer;" aria-label="Tesis penceresini kapat (Esc veya J)">✕ Kapat</button>
+                        <button id="btn-close-facility-modal" class="modern-btn nav-item" style="padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid #ef4444; color: #ef4444; font-size: 1.1rem; cursor: pointer;" aria-label="Tesis penceresini kapat (Esc veya Shift+J)">✕ Kapat</button>
                     </div>
 
                     <!-- Tesis Seçim Çubuğu -->
@@ -734,12 +832,17 @@
             const tabsContainer = document.getElementById('facility-tabs');
             const detailsContainer = document.getElementById('facility-details-container');
             if (!tabsContainer || !detailsContainer) return;
+            const modalEl = document.getElementById('facility-modal');
+            const prevFocusId = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.id) ? document.activeElement.id : null;
+            const prevSpecId = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.getAttribute) ? document.activeElement.getAttribute('data-spec-id') : null;
+            const prevFacIdx = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.getAttribute) ? document.activeElement.getAttribute('data-fac-idx') : null;
 
             tabsContainer.innerHTML = '';
             this.facilities.forEach((fac, idx) => {
                 const isActive = idx === this.currentFacilityIndex;
                 const btn = document.createElement('button');
-                btn.className = `modern-btn ${isActive ? 'btn-primary' : ''}`;
+                btn.className = `modern-btn nav-item ${isActive ? 'btn-primary' : ''}`;
+                btn.setAttribute('data-fac-idx', String(idx));
                 btn.style.cssText = `padding: 8px 14px; white-space: nowrap; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: bold; ${isActive ? 'background: #f59e0b; color: #000; border: 1px solid #fbbf24;' : 'background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid #334155;'}`;
                 btn.innerHTML = `${fac.icon} ${fac.name.split(' ')[0]} ${fac.name.split(' ')[1] || ''}`;
                 btn.setAttribute('aria-label', `${fac.name} tesisini seç`);
@@ -770,13 +873,16 @@
 
                 <!-- Hızlı Mola Butonları -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 16px;">
-                    <button id="btn-passenger-break" class="modern-btn" style="background: linear-gradient(135deg, #ca8a04, #eab308); color: #000; font-weight: bold; padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-size: 0.95rem;" aria-label="30 Dakika Yolcu İhtiyaç Molası Başlat">
+                    <button id="btn-passenger-break" class="modern-btn nav-item" style="background: linear-gradient(135deg, #ca8a04, #eab308); color: #000; font-weight: bold; padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-size: 0.95rem;" aria-label="30 Dakika Yolcu İhtiyaç Molası Başlat">
                         📢 30 Dk Yolcu Molası (Anons + Bahşiş)
                     </button>
-                    <button id="btn-drink-tea" class="modern-btn" style="background: rgba(234, 179, 8, 0.2); border: 1px solid #facc15; color: #fef08a; font-weight: bold; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;" aria-label="Tavşan Kanı Çay İç (15 Lira)">
+                    <button id="btn-refuel-bus" class="modern-btn nav-item" style="background: rgba(34, 197, 94, 0.22); border: 1px solid #22c55e; color: #86efac; font-weight: bold; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;" aria-label="Pompacı Ustadan Mazot Al ve Depoyu Doldur">
+                        ⛽ Mazot Al / Depoyu Doldur
+                    </button>
+                    <button id="btn-drink-tea" class="modern-btn nav-item" style="background: rgba(234, 179, 8, 0.2); border: 1px solid #facc15; color: #fef08a; font-weight: bold; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;" aria-label="Tavşan Kanı Çay İç (15 Lira)">
                         ☕ Tavşan Kanı Demli Çay (15 ₺)
                     </button>
-                    <button id="btn-wash-windshield" class="modern-btn" style="background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; font-weight: bold; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;" aria-label="Ön Camı ve Farları Yıkat">
+                    <button id="btn-wash-windshield" class="modern-btn nav-item" style="background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; font-weight: bold; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;" aria-label="Ön Camı ve Farları Yıkat">
                         🧼 Ön Camı & Farları Yıkat (${(typeof CompanySystem !== 'undefined' && typeof CompanySystem.getInstitutionLevel === 'function' && CompanySystem.getInstitutionLevel('bus_wash') >= 3) ? 'ÜCRETSİZ' : ((typeof CompanySystem !== 'undefined' && typeof CompanySystem.getInstitutionLevel === 'function' && CompanySystem.getInstitutionLevel('bus_wash') === 2) ? '15 ₺' : '40 ₺')})
                     </button>
                 </div>
@@ -796,7 +902,7 @@
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px;">
                         <span style="color: #facc15; font-size: 1.2rem; font-weight: bold;">${spec.price} ₺</span>
-                        <button class="modern-btn btn-order-food" data-spec-id="${spec.id}" style="padding: 6px 14px; background: #eab308; color: #000; font-weight: bold; border-radius: 6px; border: none; cursor: pointer;" aria-label="${spec.name} sipariş et (${spec.price} lira)">
+                        <button class="modern-btn nav-item btn-order-food" data-spec-id="${spec.id}" style="padding: 6px 14px; background: #eab308; color: #000; font-weight: bold; border-radius: 6px; border: none; cursor: pointer;" aria-label="${spec.name} sipariş et (${spec.price} lira)">
                             Sipariş Et
                         </button>
                     </div>
@@ -809,6 +915,10 @@
             // Olay dinleyicileri
             document.getElementById('btn-passenger-break').addEventListener('click', () => {
                 this.startPassengerBreak();
+                this.renderFacilityContent();
+            });
+            document.getElementById('btn-refuel-bus').addEventListener('click', () => {
+                this.refuelBus();
                 this.renderFacilityContent();
             });
             document.getElementById('btn-drink-tea').addEventListener('click', () => {
@@ -827,6 +937,21 @@
                     this.renderFacilityContent();
                 });
             });
+
+            if (modalEl && !modalEl.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+                if (Array.isArray(KeyboardNav.items)) {
+                    let restoreEl = null;
+                    if (prevFocusId) restoreEl = document.getElementById(prevFocusId);
+                    else if (prevSpecId) restoreEl = detailsContainer.querySelector(`button[data-spec-id="${prevSpecId}"]`);
+                    else if (prevFacIdx !== null) restoreEl = tabsContainer.querySelector(`button[data-fac-idx="${prevFacIdx}"]`);
+                    if (restoreEl) {
+                        const rIdx = KeyboardNav.items.indexOf(restoreEl);
+                        if (rIdx >= 0 && typeof KeyboardNav.setFocus === 'function') KeyboardNav.setFocus(rIdx, false);
+                        else { try { restoreEl.focus(); } catch (e) {} }
+                    }
+                }
+            }
         },
 
         injectHgsModal: function () {
@@ -844,7 +969,7 @@
                                 O-4, O-7, Osmangazi, 1915 Çanakkale ve TAG Otoyolu gişe tarifeleri, elektronik geçiş ve bakiye yükleme.
                             </p>
                         </div>
-                        <button id="btn-close-hgs-modal" class="modern-btn" style="padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid #ef4444; color: #ef4444; font-size: 1.1rem; cursor: pointer;" aria-label="HGS penceresini kapat (Esc veya Y)">✕ Kapat</button>
+                        <button id="btn-close-hgs-modal" class="modern-btn nav-item" style="padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid #ef4444; color: #ef4444; font-size: 1.1rem; cursor: pointer;" aria-label="HGS penceresini kapat (Esc veya Alt+H)">✕ Kapat</button>
                     </div>
 
                     <div id="hgs-details-container"></div>
@@ -858,6 +983,9 @@
         renderHgsModal: function () {
             const container = document.getElementById('hgs-details-container');
             if (!container) return;
+            const modalEl = document.getElementById('hgs-modal');
+            const prevAmt = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.getAttribute) ? document.activeElement.getAttribute('data-amt') : null;
+            const prevTollId = (modalEl && document.activeElement && modalEl.contains(document.activeElement) && document.activeElement.getAttribute) ? document.activeElement.getAttribute('data-toll-id') : null;
 
             const currentBudget = (typeof Game !== 'undefined' && Game.playerBudget) ? Game.playerBudget : 0;
 
@@ -866,24 +994,24 @@
                 <div>
                     <div style="color: #94a3b8; font-size: 0.85rem;">HGS Kart Numarası & Plaka</div>
                     <div style="color: #fff; font-size: 1.15rem; font-weight: bold; margin-top: 2px;">59 TKL 183 • HGS-TR-0042918</div>
-                    <div style="color: #38bdf8; font-size: 0.85rem; margin-top: 4px;">Toplam Ödenen Gişe Ücreti: <strong>${this.data.totalTollsPaid} ₺</strong></div>
+                    <div style="color: #38bdf8; font-size: 0.85rem; margin-top: 4px;">Toplam Ödenen Gişe Ücreti: <strong>${(this.data.totalTollsPaid || 0).toLocaleString('tr-TR')} ₺</strong></div>
                 </div>
                 <div style="text-align: right; background: rgba(30, 58, 138, 0.4); border: 1.5px solid #3b82f6; padding: 12px 20px; border-radius: 10px;">
                     <div style="color: #bfdbfe; font-size: 0.9rem;">Mevcut HGS Bakiyesi</div>
-                    <div style="color: #60a5fa; font-size: 1.8rem; font-weight: bold;">${this.data.hgsBalance.toLocaleString('tr-TR')} ₺</div>
+                    <div style="color: #60a5fa; font-size: 1.8rem; font-weight: bold;">${(this.data.hgsBalance || 0).toLocaleString('tr-TR')} ₺</div>
                 </div>
             </div>
 
             <!-- Bakiye Yükleme Butonları -->
             <h4 style="color: #93c5fd; font-size: 1.1rem; margin: 0 0 10px 0;">💳 Nakit Bütçenizden HGS'ye Bakiye Yükleyin (Cüzdan: ${currentBudget.toLocaleString('tr-TR')} ₺):</h4>
             <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
-                <button class="modern-btn btn-recharge-hgs" data-amt="100" style="flex: 1; min-width: 140px; padding: 10px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #93c5fd; font-weight: bold; border-radius: 8px; cursor: pointer;">
+                <button class="modern-btn nav-item btn-recharge-hgs" data-amt="100" style="flex: 1; min-width: 140px; padding: 10px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #93c5fd; font-weight: bold; border-radius: 8px; cursor: pointer;" aria-label="HGS kartına 100 lira bakiye yükle">
                     + 100 ₺ Yükle
                 </button>
-                <button class="modern-btn btn-recharge-hgs" data-amt="250" style="flex: 1; min-width: 140px; padding: 10px; background: rgba(59, 130, 246, 0.25); border: 1px solid #3b82f6; color: #60a5fa; font-weight: bold; border-radius: 8px; cursor: pointer;">
+                <button class="modern-btn nav-item btn-recharge-hgs" data-amt="250" style="flex: 1; min-width: 140px; padding: 10px; background: rgba(59, 130, 246, 0.25); border: 1px solid #3b82f6; color: #60a5fa; font-weight: bold; border-radius: 8px; cursor: pointer;" aria-label="HGS kartına 250 lira bakiye yükle">
                     + 250 ₺ Yükle
                 </button>
-                <button class="modern-btn btn-recharge-hgs" data-amt="500" style="flex: 1; min-width: 140px; padding: 10px; background: #2563eb; color: #fff; font-weight: bold; border-radius: 8px; border: none; cursor: pointer;">
+                <button class="modern-btn nav-item btn-recharge-hgs" data-amt="500" style="flex: 1; min-width: 140px; padding: 10px; background: #2563eb; color: #fff; font-weight: bold; border-radius: 8px; border: none; cursor: pointer;" aria-label="HGS kartına 500 lira bakiye yükle">
                     + 500 ₺ Yükle
                 </button>
             </div>
@@ -903,7 +1031,7 @@
                     </div>
                     <div style="display: flex; align-items: center; gap: 14px;">
                         <span style="color: #facc15; font-size: 1.15rem; font-weight: bold;">${toll.fee} ₺</span>
-                        <button class="modern-btn btn-pass-toll" data-toll-id="${toll.id}" style="padding: 6px 14px; background: ${canAfford ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)'}; border: 1px solid ${canAfford ? '#22c55e' : '#ef4444'}; color: ${canAfford ? '#4ade80' : '#f87171'}; border-radius: 6px; font-weight: bold; cursor: pointer;" aria-label="${toll.name} gişesinden geç (${toll.fee} lira)">
+                        <button class="modern-btn nav-item btn-pass-toll" data-toll-id="${toll.id}" style="padding: 6px 14px; background: ${canAfford ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)'}; border: 1px solid ${canAfford ? '#22c55e' : '#ef4444'}; color: ${canAfford ? '#4ade80' : '#f87171'}; border-radius: 6px; font-weight: bold; cursor: pointer;" aria-label="${toll.name} gişesinden geç (${toll.fee} lira)">
                             DİİİT! Gişeden Geç
                         </button>
                     </div>
@@ -927,6 +1055,20 @@
                     this.renderHgsModal();
                 });
             });
+
+            if (modalEl && !modalEl.classList.contains('hidden') && typeof KeyboardNav !== 'undefined' && typeof KeyboardNav.initForScreen === 'function') {
+                KeyboardNav.initForScreen();
+                if (Array.isArray(KeyboardNav.items)) {
+                    let restoreEl = null;
+                    if (prevAmt) restoreEl = container.querySelector(`button[data-amt="${prevAmt}"]`);
+                    else if (prevTollId) restoreEl = container.querySelector(`button[data-toll-id="${prevTollId}"]`);
+                    if (restoreEl) {
+                        const rIdx = KeyboardNav.items.indexOf(restoreEl);
+                        if (rIdx >= 0 && typeof KeyboardNav.setFocus === 'function') KeyboardNav.setFocus(rIdx, false);
+                        else { try { restoreEl.focus(); } catch (e) {} }
+                    }
+                }
+            }
         }
     };
 

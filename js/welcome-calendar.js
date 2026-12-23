@@ -1540,21 +1540,29 @@
             // 2. Oyun Kaynaklarını Ekle
             if (typeof Game !== 'undefined') {
                 Game.playerBudget = (Game.playerBudget || 0) + reward.cash;
-                Game.playerXP = (Game.playerXP || 0) + reward.xp;
-                
-                // Seviye hesaplama ve atlama kontrolü
-                if (typeof Game.calculateLevelFromXP === 'function') {
-                    const newLvl = Game.calculateLevelFromXP(Game.playerXP);
-                    if (newLvl > Game.licenseLevel) {
-                        Game.licenseLevel = newLvl;
+                if (typeof Game.addXP === 'function') {
+                    Game.addXP(reward.xp, `${reward.day}. Gün Hoş Geldin Ödülü`);
+                } else {
+                    Game.playerXP = (Game.playerXP || 0) + reward.xp;
+                    if (typeof Game.calculateLevelFromXP === 'function') {
+                        const newLvl = Game.calculateLevelFromXP(Game.playerXP);
+                        if (newLvl > Game.licenseLevel) {
+                            Game.licenseLevel = newLvl;
+                        }
                     }
                 }
                 
-                // Akaryakıt bonusu
-                if (reward.fuel && typeof Game.fuel === 'number') {
-                    Game.fuel = Math.min(100, Game.fuel + reward.fuel);
+                // Akaryakıt bonusu (Gerçek litre olarak depoya eklenir)
+                if (reward.fuel) {
+                    const cap = (typeof Game.getFuelCapacity === 'function') ? Game.getFuelCapacity() : (Game.fuelTankCapacity || 500);
+                    const curFuel = (typeof Game.currentFuelLiters === 'number' && !isNaN(Game.currentFuelLiters)) ? Game.currentFuelLiters : cap;
+                    const bonusLiters = Math.max(0, Math.round(Number(reward.fuel) || 0));
+                    Game.currentFuelLiters = Math.min(cap, curFuel + bonusLiters);
+                    Game.fuelWarned15 = false;
+                    Game.fuelWarned5 = false;
                 }
 
+                if (typeof Game.saveData === 'function') Game.saveData();
                 if (typeof UI !== 'undefined' && typeof UI.updatePlayerStats === 'function') {
                     const title = (typeof Game.getLicenseTitle === 'function') ? Game.getLicenseTitle() : 'Kaptan';
                     UI.updatePlayerStats(Game.licenseLevel, Game.completedTasks, Game.playerBudget, title);
@@ -1573,6 +1581,7 @@
             if (hwyObj && hwyObj.data) {
                 hwyObj.data.hgsBalance = (hwyObj.data.hgsBalance || 0) + (reward.hgs || 0);
                 hwyObj.saveData();
+                if (typeof hwyObj.updateHudHgs === 'function') hwyObj.updateHudHgs();
             }
 
             // Kaydet
@@ -1738,8 +1747,16 @@
             if (modal) {
                 modal.classList.add('hidden');
             }
+            if (typeof KeyboardNav !== 'undefined' && KeyboardNav.initForScreen) {
+                KeyboardNav.initForScreen();
+            }
             const openBtn = document.getElementById('btn-open-welcome-calendar');
-            if (openBtn) openBtn.focus();
+            if (openBtn && !openBtn.closest('.hidden')) {
+                try { openBtn.focus(); } catch (e) {}
+            }
+        },
+        close: function () {
+            this.closeModal();
         },
 
         // Modalı Render Et
@@ -1835,6 +1852,9 @@
                     const card = document.createElement('div');
                     card.className = 'welcome-day-card nav-item';
                     card.setAttribute('tabindex', '0');
+                    card.setAttribute('role', 'button');
+                    const statusLabel = (status === 'claimed') ? 'Alındı' : ((status === 'ready') ? 'Alınmaya hazır, almak için Enter tuşuna basın' : (isNextWaiting ? 'Gece sıfır sıfırda açılacak' : 'Kilitli'));
+                    card.setAttribute('aria-label', `${item.day}. Gün: ${item.title}. ${item.desc} Durum: ${statusLabel}.`);
 
                     let borderStyle = '1.5px solid rgba(255,255,255,0.1)';
                     let bgStyle = 'linear-gradient(145deg, rgba(30, 41, 59, 0.6), rgba(15, 23, 42, 0.7))';
@@ -1886,29 +1906,16 @@
                                 ${isNextWaiting ? '⏰ Gece 00:00\'da Sıfırlanır' : (item.isMilestone ? '⭐ Özel Dönüm Noktası' : 'Günlük Ödül')}
                             </span>
                             ${status === 'ready' ? `
-                                <button class="modern-btn btn-card-claim" style="padding: 5px 12px; font-size: 0.82rem; font-weight: bold; background: #ec4899; color: #fff; border: none; border-radius: 6px; cursor: pointer;">
+                                <span class="btn-card-claim" aria-hidden="true" style="padding: 5px 12px; font-size: 0.82rem; font-weight: bold; background: #ec4899; color: #fff; border-radius: 6px;">
                                     Hemen Al
-                                </button>
+                                </span>
                             ` : ''}
                         </div>
                     `;
 
                     if (status === 'ready') {
-                        const btnCardClaim = card.querySelector('.btn-card-claim');
-                        if (btnCardClaim) {
-                            btnCardClaim.addEventListener('click', (e) => {
-                                e.stopPropagation();
-                                this.claimToday();
-                            });
-                        }
                         card.style.cursor = 'pointer';
                         card.addEventListener('click', () => this.claimToday());
-                        card.addEventListener('keydown', (e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                this.claimToday();
-                            }
-                        });
                     }
 
                     cardsContainer.appendChild(card);

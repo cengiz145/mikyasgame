@@ -16,7 +16,7 @@ class AudioSystem {
         this.retarderFilter = null;
         this.retarderFilter2 = null;
         this.retarderGain = null;
-        
+
         this.isEngineRunning = false;
         this.idleBuffer = null;
         this.bassIdleBuffer = null;
@@ -54,7 +54,7 @@ class AudioSystem {
                     return this.ctx.decodeAudioData(b);
                 }).then(decoded => {
                     if (decoded && callback) callback(decoded);
-                }).catch(() => {});
+                }).catch(() => { });
             };
 
             safeLoadBuffer('sounds/freesound_pure_bus_idle.mp3', d => {
@@ -66,7 +66,7 @@ class AudioSystem {
             safeLoadBuffer('sounds/bassrolanti.mp3', d => {
                 this.bassIdleBuffer = d; if (this.groupBuffers) this.groupBuffers.v8_bass = d;
             });
-            safeLoadBuffer('sounds/freesound_new_bus_idle.mp3', d => {
+            safeLoadBuffer('sounds/freesound_pure_bus_idle.mp3', d => {
                 this.cityIdleBuffer = d; if (this.groupBuffers) this.groupBuffers.city_cummins = d;
             });
             safeLoadBuffer('sounds/freesound_articulated_idle.mp3', d => {
@@ -105,18 +105,18 @@ class AudioSystem {
             safeLoadBuffer('sounds/freesound_temsa_maraton_idle.mp3', d => {
                 if (this.groupBuffers) this.groupBuffers.temsa_maraton = d;
             });
-        } catch(e) {}
+        } catch (e) { }
         this.idleSource = null;
         this.idleGain = null;
-        
+
         this.isWindowOpen = false;
         this.isExhaustBroken = false;
         this.exhaustDragSource = null;
         this.exhaustDragGain = null;
-        
+
         this.exhaustWarningSource = null;
         this.exhaustWarningGain = null;
-        
+
         this.currentGear = 1;
         this.roadJointDistanceCounter = 0;
         this.nextJointDistance = 35 + Math.random() * 15;
@@ -128,11 +128,11 @@ class AudioSystem {
             nav: new Howl({ src: ['sounds/menuclick24.wav'] }),
             select: new Howl({ src: ['sounds/menuenter21.wav'] }),
             start: new Howl({ src: [typeof AUDIO_B64 !== 'undefined' ? AUDIO_B64.start : 'sounds/Bus-contac.wav'] }),
-            doorOpen: new Howl({ 
+            doorOpen: new Howl({
                 src: ['sounds/bus_door_open.mp3', 'sounds/freesound_bus_door.mp3', typeof AUDIO_B64 !== 'undefined' && AUDIO_B64.doorOpen ? AUDIO_B64.doorOpen : ''],
                 format: ['mp3']
             }),
-            doorClose: new Howl({ 
+            doorClose: new Howl({
                 src: ['sounds/bus_door_close.mp3', 'sounds/freesound_bus_door.mp3', typeof AUDIO_B64 !== 'undefined' && AUDIO_B64.doorClose ? AUDIO_B64.doorClose : ''],
                 format: ['mp3']
             }),
@@ -198,7 +198,8 @@ class AudioSystem {
             chassisCreak: new Howl({ src: ['sounds/freesound_chassis_creak.mp3'], volume: 0.40 }),
             ecasLeveling: new Howl({ src: ['sounds/freesound_ecas_leveling.mp3'], volume: 0.55 }),
             radiatorFan: new Howl({ src: ['sounds/freesound_radiator_fan.mp3'], loop: true, volume: 0 }),
-            airDryerPurge: new Howl({ src: ['sounds/freesound_air_dryer_purge.mp3'], volume: 0.75 })};
+            airDryerPurge: new Howl({ src: ['sounds/freesound_air_dryer_purge.mp3'], volume: 0.75 })
+        };
 
         this.gameSoundVolume = 1.0;
         this.musicVolume = 0.2;
@@ -212,7 +213,7 @@ class AudioSystem {
         // KORNA İÇİN ÖZEL WEB AUDIO API KURULUMU (Boğuk efekti ve trim için)
         this.hornBuffer = null;
         this.hornSource = null;
-        
+
         if (typeof AUDIO_B64 !== 'undefined' && AUDIO_B64.horn) {
             try {
                 const base64Data = AUDIO_B64.horn.split(',')[1];
@@ -222,12 +223,12 @@ class AudioSystem {
                 for (let i = 0; i < len; i++) {
                     bytes[i] = binaryString.charCodeAt(i);
                 }
-                
+
                 // ctx oluşturulmamışsa Howler üzerinden al veya yarat
                 if (!this.ctx) {
                     this.ctx = Howler.ctx || new (window.AudioContext || window.webkitAudioContext)();
                 }
-                
+
                 this.ctx.decodeAudioData(bytes.buffer, (buffer) => {
                     this.hornBuffer = buffer;
                 }, (err) => {
@@ -249,11 +250,11 @@ class AudioSystem {
                 for (let i = 0; i < len; i++) {
                     bytes[i] = binaryString.charCodeAt(i);
                 }
-                
+
                 if (!this.ctx) {
                     this.ctx = Howler.ctx || new (window.AudioContext || window.webkitAudioContext)();
                 }
-                
+
                 this.ctx.decodeAudioData(bytes.buffer, (buffer) => {
                     this.streetBuffer = buffer;
                 }, (err) => {
@@ -274,11 +275,11 @@ class AudioSystem {
                 for (let i = 0; i < len; i++) {
                     bytes[i] = binaryString.charCodeAt(i);
                 }
-                
+
                 if (!this.ctx) {
                     this.ctx = Howler.ctx || new (window.AudioContext || window.webkitAudioContext)();
                 }
-                
+
                 this.ctx.decodeAudioData(bytes.buffer, (buffer) => {
                     this.idleBuffer = buffer;
                 }, (err) => {
@@ -288,13 +289,177 @@ class AudioSystem {
                 console.error("Idle buffer yüklenirken hata:", e);
             }
         }
+
+        // TTS ses önbelleğini RAM + IndexedDB üzerinden başlat ve eski localStorage şişkinliğini temizle
+        this.initTtsCacheAndPurgeLocalStorage();
+    }
+
+    initTtsCacheAndPurgeLocalStorage() {
+        this.ttsMemoryCache = new Map();
+        this.ttsMemoryLimit = 80;
+        this.ttsIdbLimit = 250;
+        this.ttsDbPromise = null;
+
+        const toMigrate = [];
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const keysToRemove = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.indexOf('tts_ai_') === 0) {
+                        keysToRemove.push(k);
+                    }
+                }
+                for (let i = 0; i < keysToRemove.length; i++) {
+                    const k = keysToRemove[i];
+                    const phrase = k.replace(/^tts_ai_[^_]+_/, '');
+                    if (toMigrate.length < 40 && !this.isVolatileTtsPhrase(phrase)) {
+                        try {
+                            const val = localStorage.getItem(k);
+                            if (val) {
+                                toMigrate.push({ key: k, audio: val });
+                                if (this.ttsMemoryCache.size < 30) {
+                                    this.ttsMemoryCache.set(k, val);
+                                }
+                            }
+                        } catch (e) { }
+                    }
+                    try { localStorage.removeItem(k); } catch (e) { }
+                }
+                if (keysToRemove.length > 0) {
+                    console.log(`[AudioSystem] localStorage TTS önbelleği temizlendi (${keysToRemove.length} eski ses kaydı kaldırıldı).`);
+                }
+            }
+        } catch (e) { }
+
+        if (typeof indexedDB !== 'undefined') {
+            this.ttsDbPromise = new Promise((resolve) => {
+                try {
+                    const req = indexedDB.open('MikyasOtobusTTSCache_v1', 1);
+                    req.onupgradeneeded = (ev) => {
+                        const db = ev.target.result;
+                        if (!db.objectStoreNames.contains('clips')) {
+                            const store = db.createObjectStore('clips', { keyPath: 'key' });
+                            store.createIndex('ts', 'ts', { unique: false });
+                        }
+                    };
+                    req.onsuccess = (ev) => resolve(ev.target.result);
+                    req.onerror = () => resolve(null);
+                    req.onblocked = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+
+            if (toMigrate.length > 0) {
+                this.ttsDbPromise.then((db) => {
+                    if (!db) return;
+                    try {
+                        const tx = db.transaction('clips', 'readwrite');
+                        const store = tx.objectStore('clips');
+                        const now = Date.now();
+                        toMigrate.forEach((item, idx) => {
+                            store.put({ key: item.key, audio: item.audio, ts: now - idx });
+                        });
+                    } catch (e) { }
+                });
+            }
+        }
+    }
+
+    isVolatileTtsPhrase(text) {
+        if (!text) return true;
+        return /Kalan mesafe:|Tahmini varış süresi:|Mevcut yakıt seviyeniz|\b\d+(?:[.,]\d+)?\s*(?:metre|kilometre|saniye|litre)\b/i.test(text);
+    }
+
+    putTtsMemoryCache(key, audioBase64) {
+        if (!key || !audioBase64) return;
+        if (this.ttsMemoryCache.has(key)) {
+            this.ttsMemoryCache.delete(key);
+        } else if (this.ttsMemoryCache.size >= this.ttsMemoryLimit) {
+            const oldestKey = this.ttsMemoryCache.keys().next().value;
+            if (oldestKey !== undefined) this.ttsMemoryCache.delete(oldestKey);
+        }
+        this.ttsMemoryCache.set(key, audioBase64);
+    }
+
+    async getTtsCachedAudio(cacheKey) {
+        if (!cacheKey) return null;
+        if (this.ttsMemoryCache && this.ttsMemoryCache.has(cacheKey)) {
+            const hit = this.ttsMemoryCache.get(cacheKey);
+            this.putTtsMemoryCache(cacheKey, hit);
+            return hit;
+        }
+        if (!this.ttsDbPromise) return null;
+        try {
+            const db = await Promise.race([
+                this.ttsDbPromise,
+                new Promise((r) => setTimeout(() => r(null), 250))
+            ]);
+            if (!db) return null;
+            return await new Promise((resolve) => {
+                let settled = false;
+                const finish = (val) => { if (!settled) { settled = true; resolve(val); } };
+                const timer = setTimeout(() => finish(null), 250);
+                try {
+                    const tx = db.transaction('clips', 'readonly');
+                    const req = tx.objectStore('clips').get(cacheKey);
+                    req.onsuccess = () => {
+                        clearTimeout(timer);
+                        const rec = req.result;
+                        if (rec && rec.audio) {
+                            this.putTtsMemoryCache(cacheKey, rec.audio);
+                            finish(rec.audio);
+                        } else {
+                            finish(null);
+                        }
+                    };
+                    req.onerror = () => { clearTimeout(timer); finish(null); };
+                } catch (e) {
+                    clearTimeout(timer);
+                    finish(null);
+                }
+            });
+        } catch (e) {
+            return null;
+        }
+    }
+
+    saveTtsCachedAudio(cacheKey, audioBase64, rawText) {
+        if (!cacheKey || !audioBase64) return;
+        this.putTtsMemoryCache(cacheKey, audioBase64);
+        if (this.isVolatileTtsPhrase(rawText) || !this.ttsDbPromise) return;
+        this.ttsDbPromise.then((db) => {
+            if (!db) return;
+            try {
+                const tx = db.transaction('clips', 'readwrite');
+                const store = tx.objectStore('clips');
+                store.put({ key: cacheKey, audio: audioBase64, ts: Date.now() });
+                const countReq = store.count();
+                countReq.onsuccess = () => {
+                    const extra = (countReq.result || 0) - this.ttsIdbLimit;
+                    if (extra > 0) {
+                        const idx = store.index('ts');
+                        let removed = 0;
+                        idx.openCursor().onsuccess = (ev) => {
+                            const cursor = ev.target.result;
+                            if (cursor && removed < extra) {
+                                cursor.delete();
+                                removed++;
+                                cursor.continue();
+                            }
+                        };
+                    }
+                };
+            } catch (e) { }
+        });
     }
 
     init() {
         if (!this.ctx) {
             this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         }
-        
+
         if (!this.environmentMixer) {
             // Tüm çevresel seslerin (motor, korna, trafik) toplanacağı ana mikser
             this.environmentMixer = this.ctx.createGain();
@@ -323,43 +488,43 @@ class AudioSystem {
 
             // Birleştirilmiş sesi ana çıkışa gönder
             this.envMerger.connect(this.ctx.destination);
-            
+
             // 3D Dinleyici Ayarları
-            if (this.ctx.listener.positionX) {
+            if (this.ctx.listener && this.ctx.listener.positionX) {
                 this.ctx.listener.positionX.value = 0;
                 this.ctx.listener.positionY.value = 0;
                 this.ctx.listener.positionZ.value = 0;
                 this.ctx.listener.forwardX.value = 0;
                 this.ctx.listener.forwardY.value = 0;
                 this.ctx.listener.forwardZ.value = 1; // Z ekseninde ileriye bakıyor
-            } else {
+            } else if (this.ctx.listener && typeof this.ctx.listener.setPosition === 'function') {
                 this.ctx.listener.setPosition(0, 0, 0);
                 this.ctx.listener.setOrientation(0, 0, 1, 0, 1, 0);
             }
         }
-        
+
         if (this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
+            this.ctx.resume().catch(() => { });
         }
         this.playMenuMusic();
         this.initTireNoise();
         this.initTunnelAcoustics();
     }
-    
+
     updateAcoustics(leftDamage = 0, rightDamage = 0) {
         if (!this.leftFilter || !this.rightFilter) return;
-        
+
         const now = this.ctx.currentTime;
-        
+
         // Hasar 0 ise frekans 1500Hz (Tam yalıtım - sesler boğuk ama konuşma duyulur), hasar 100 ise frekans 22050Hz (Tam açık)
         // Eğer cam manuel olarak açıksa (isWindowOpen), hasar ne olursa olsun 22050Hz olur
-        
+
         const leftTargetFreq = this.isWindowOpen ? 22050 : 1500 + (leftDamage / 100) * (22050 - 1500);
         const rightTargetFreq = this.isWindowOpen ? 22050 : 1500 + (rightDamage / 100) * (22050 - 1500);
-        
+
         this.leftFilter.frequency.setTargetAtTime(leftTargetFreq, now, 0.3);
         this.rightFilter.frequency.setTargetAtTime(rightTargetFreq, now, 0.3);
-        
+
         // Korna çalıyorsa onun da sesini eşzamanlı olarak aç/boğ
         if (this.hornFilter) {
             const hornTargetFreq = this.isWindowOpen ? 22050 : 600;
@@ -397,38 +562,54 @@ class AudioSystem {
         return false;
     }
 
+    isAnyModalOverlayOpen() {
+        if (typeof document === 'undefined') return false;
+        const modals = document.querySelectorAll('.modal:not(.hidden), .modal-overlay:not(.hidden)');
+        for (let i = 0; i < modals.length; i++) {
+            const st = window.getComputedStyle(modals[i]);
+            if (st.display !== 'none' && st.visibility !== 'hidden') return true;
+        }
+        return false;
+    }
+
     updateNvdaLiveRegion(text) {
         let liveRegion = document.getElementById('nvda-live-region');
         if (!liveRegion) {
             liveRegion = document.createElement('div');
             liveRegion.id = 'nvda-live-region';
-            liveRegion.setAttribute('aria-live', 'polite');
+            liveRegion.setAttribute('aria-live', 'assertive');
             liveRegion.setAttribute('aria-atomic', 'true');
             liveRegion.setAttribute('role', 'status');
             liveRegion.style.position = 'absolute';
             liveRegion.style.left = '-9999px';
             document.body.appendChild(liveRegion);
         }
-        const clean = this.cleanSpeechText ? this.cleanSpeechText(text) : text;
+        const clean = this.cleanSpeechText ? this.cleanSpeechText(text) : String(text || '');
+        if (!clean) return;
+        this._nvdaToggleBit = !this._nvdaToggleBit;
+        const payload = clean + (this._nvdaToggleBit ? '\u200B' : '');
         liveRegion.textContent = '';
-        setTimeout(() => { liveRegion.textContent = clean; }, 40);
+        setTimeout(() => { liveRegion.textContent = payload; }, 30);
     }
 
     stopSpeech() {
         this.sequenceId = (this.sequenceId || 0) + 1;
         if (this.currentTTSAudio) {
-            try { this.currentTTSAudio.pause(); } catch(e){}
+            try { this.currentTTSAudio.pause(); } catch (e) { }
             this.currentTTSAudio = null;
         }
         if (this.currentSequenceAudio) {
-            try { this.currentSequenceAudio.pause(); } catch(e){}
+            try { this.currentSequenceAudio.pause(); } catch (e) { }
             this.currentSequenceAudio = null;
         }
         if (window.speechSynthesis) {
             window.speechSynthesis.cancel();
         }
         this.activeUtterance = null;
-        
+        if (typeof this.unduckAnnouncement === 'function') {
+            this.unduckAnnouncement();
+        }
+
         let liveRegion = document.getElementById('nvda-live-region');
         if (liveRegion) liveRegion.textContent = '';
     }
@@ -441,7 +622,7 @@ class AudioSystem {
         if (!this.sounds.menuMusic.playing() && (this.musicVolume === undefined || this.musicVolume > 0)) {
             try {
                 this.sounds.menuMusic.play();
-            } catch(e) {}
+            } catch (e) { }
         }
     }
 
@@ -464,7 +645,7 @@ class AudioSystem {
             if (newVol > 0 && !this.sounds.menuMusic.playing()) {
                 try {
                     this.sounds.menuMusic.play();
-                } catch(e) {}
+                } catch (e) { }
             } else if (newVol === 0 && this.sounds.menuMusic.playing()) {
                 this.sounds.menuMusic.pause();
             }
@@ -496,8 +677,9 @@ class AudioSystem {
         // 1. Web Audio ortam/motor/efekt mikseri sesini ayarla
         if (this.environmentMixer && this.ctx) {
             try {
-                this.environmentMixer.gain.setTargetAtTime(newVol, this.ctx.currentTime, 0.05);
-            } catch(e) {}
+                const duckFactor = this._isDuckedForAnnouncement ? 0.24 : 1.0;
+                this.environmentMixer.gain.setTargetAtTime(newVol * duckFactor, this.ctx.currentTime, 0.05);
+            } catch (e) { }
         }
 
         // 2. Howler efekt seslerinin (menuMusic hariç) ses düzeyini güncelle
@@ -540,12 +722,12 @@ class AudioSystem {
         if (!profile) return;
         this.activeSoundProfile = profile;
         if (!this.ctx) return;
-        
+
         const now = this.ctx.currentTime;
         const currentBus = busObj || ((typeof BusFleet !== 'undefined') ? BusFleet.getSelectedBus() : null);
         const nvh = (currentBus && typeof currentBus.nvhLevel === 'number') ? currentBus.nvhLevel : 70;
         const susp = (currentBus && typeof currentBus.suspensionComfort === 'number') ? currentBus.suspensionComfort : 70;
-        
+
         this.activeBusNvh = nvh;
         this.activeBusSuspension = susp;
 
@@ -554,16 +736,16 @@ class AudioSystem {
             const boost = typeof profile.bassBoost === 'number' ? profile.bassBoost : 0;
             this.engineBassFilter.gain.setTargetAtTime(boost, now, 0.1);
         }
-        
+
         // 2. Kabin Akustik NVH Ses Yalıtımı:
         // Setra (%98) ve Travego (%95) gibi lüks araçlarda motor sesi kadife gibi boğuk ve tok bir nefes (2200-2600 Hz) haline gelir.
         // Otokar/BMC gibi ekonomik şehir içi otobüslerde mekanik sesler daha açıktır (7000-8000 Hz).
         if (this.engineCabinFilter) {
-            // nvhLevel 60 -> ~7500 Hz | nvhLevel 98 -> ~2200 Hz
+            // Tıslama ve fan hışırtısını kesen tok dizel kabin yalıtımı (3200 Hz -> 1850 Hz)
             const normalizedNvh = Math.max(0, Math.min(1, (nvh - 55) / 45));
-            const targetFreq = 7500 - (normalizedNvh * 5300); // 7500 Hz down to 2200 Hz
+            const targetFreq = 3200 - (normalizedNvh * 1350);
             this.engineCabinFilter.frequency.setTargetAtTime(targetFreq, now, 0.15);
-            this.engineCabinFilter.Q.setTargetAtTime(1.0 + (normalizedNvh * 0.8), now, 0.15);
+            this.engineCabinFilter.Q.setTargetAtTime(0.85, now, 0.15);
         }
     }
 
@@ -672,7 +854,7 @@ class AudioSystem {
                 // Retarder boşa çıktığında gerçekçi pnomatik hava tahliyesi
                 this.wasRetarderEngaged = false;
                 if (typeof this.playAirBrake === 'function') {
-                    try { this.playAirBrake(); } catch(e){}
+                    try { this.playAirBrake(); } catch (e) { }
                 }
             } else {
                 this.wasRetarderEngaged = false;
@@ -767,13 +949,13 @@ class AudioSystem {
             gain.connect(this.masterGain || this.ctx.destination);
             osc.start(now);
             osc.stop(now + 0.29);
-        } catch(e) {}
+        } catch (e) { }
     }
 
     playSuccess() {
         this.init();
         if (typeof this.playBadgeFanfare === 'function') {
-            try { this.playBadgeFanfare(); return; } catch(e) {}
+            try { this.playBadgeFanfare(); return; } catch (e) { }
         }
         if (!this.ctx) return;
         try {
@@ -791,20 +973,38 @@ class AudioSystem {
                 osc.start(now + (idx * 0.08));
                 osc.stop(now + (idx * 0.08) + 0.36);
             });
-        } catch(e) {}
+        } catch (e) { }
     }
 
     playNav() {
+        if (this.isMuted) return;
+        const now = Date.now();
+        if (this._lastNavClickMs && (now - this._lastNavClickMs < 55)) return;
+        this._lastNavClickMs = now;
         this.init();
-        this.sounds.nav.play();
+        if (this.sounds && this.sounds.nav) {
+            try {
+                if (this.sounds.nav.playing()) this.sounds.nav.stop();
+                this.sounds.nav.play();
+            } catch (e) { }
+        }
     }
 
     playSelect() {
+        if (this.isMuted) return;
+        const now = Date.now();
+        if (this._lastSelectClickMs && (now - this._lastSelectClickMs < 65)) return;
+        this._lastSelectClickMs = now;
         this.init();
-        this.sounds.select.play();
+        if (this.sounds && this.sounds.select) {
+            try {
+                if (this.sounds.select.playing()) this.sounds.select.stop();
+                this.sounds.select.play();
+            } catch (e) { }
+        }
     }
 
-        createSyntheticIdleBuffer() {
+    createSyntheticIdleBuffer() {
         if (!this.ctx) {
             this.ctx = Howler.ctx || new (window.AudioContext || window.webkitAudioContext)();
         }
@@ -813,7 +1013,7 @@ class AudioSystem {
         const length = Math.floor(sampleRate * duration);
         const buffer = this.ctx.createBuffer(1, length, sampleRate);
         const data = buffer.getChannelData(0);
-        
+
         const baseFreq = 16.0;
         let lastNoise = 0;
         for (let i = 0; i < length; i++) {
@@ -824,7 +1024,7 @@ class AudioSystem {
             const metallic = Math.sin(2 * Math.PI * (baseFreq * 4.0) * t) * 0.08;
             const white = Math.random() * 2 - 1;
             lastNoise = (lastNoise + 0.05 * white) / 1.05;
-            
+
             data[i] = (pulse + subHarmonic + highHarmonic + metallic + (lastNoise * 0.4)) * 0.7;
         }
         this.syntheticIdleBuffer = buffer;
@@ -833,18 +1033,18 @@ class AudioSystem {
         return buffer;
     }
 
-startEngine() {
+    startEngine() {
         this.init();
         if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
+            this.ctx.resume().catch(() => { });
         }
         if (this.isEngineRunning) return;
-        
+
         this.isEngineRunning = true;
 
         const launchIdle = () => {
             if (!this.isEngineRunning || this.idleSource) return;
-            
+
             const currentBus = (typeof BusFleet !== 'undefined') ? BusFleet.getSelectedBus() : null;
             let activeBuffer = this.pureIdleBuffer || this.idleBuffer;
             if (currentBus) {
@@ -880,11 +1080,11 @@ startEngine() {
                 this.idleSource = this.ctx.createBufferSource();
                 this.idleSource.buffer = activeBuffer;
                 this.idleSource.loop = true;
-                this.idleSource.loopStart = 0; 
+                this.idleSource.loopStart = 0;
                 this.idleSource.loopEnd = activeBuffer.duration;
 
                 this.idleGain = this.ctx.createGain();
-                this.idleGain.gain.value = 1.0;
+                this.idleGain.gain.value = 0.54;
 
                 if (!this.enginePanner) {
                     this.enginePanner = this.ctx.createStereoPanner();
@@ -901,7 +1101,7 @@ startEngine() {
                 if (!this.engineCabinFilter) {
                     this.engineCabinFilter = this.ctx.createBiquadFilter();
                     this.engineCabinFilter.type = 'lowpass';
-                    this.engineCabinFilter.frequency.value = 8000;
+                    this.engineCabinFilter.frequency.value = 3000;
                 }
 
                 this.idleSource.connect(this.engineBassFilter);
@@ -912,12 +1112,12 @@ startEngine() {
                 if (currentBus && currentBus.soundProfile) {
                     this.applyBusSoundProfile(currentBus.soundProfile);
                 }
-                
+
                 // Rölanti ses seviyesi tamamen sabittir; tremolo/dalgalanma yapan LFO bağlantısı kaldırıldı.
-                
+
                 try {
                     this.idleSource.start(0);
-                } catch(e) {}
+                } catch (e) { }
             }
         };
 
@@ -929,7 +1129,7 @@ startEngine() {
                     launchIdle();
                 });
                 this.sounds.start.play();
-            } catch(e) {
+            } catch (e) {
                 launchIdle();
             }
             setTimeout(() => {
@@ -944,7 +1144,7 @@ startEngine() {
 
     stopEngine() {
         if (!this.isEngineRunning) return;
-        
+
         if (this.idleSource && this.idleGain) {
             const now = this.ctx.currentTime;
             this.idleGain.gain.setTargetAtTime(0, now, 0.1); // Yumuşak sönümlenme
@@ -957,7 +1157,7 @@ startEngine() {
                     src.disconnect();
                     if (dmgLfo) { dmgLfo.stop(); dmgLfo.disconnect(); }
                     if (dmgGain) { dmgGain.disconnect(); }
-                } catch(e) {}
+                } catch (e) { }
             }, 500);
             this.idleSource = null;
             this.idleGain = null;
@@ -965,6 +1165,9 @@ startEngine() {
             this.engineDamageGain = null;
         }
         this.isEngineRunning = false;
+        if (typeof this.stopReverseBeep === 'function') {
+            this.stopReverseBeep();
+        }
         if (typeof this.stopAllRoadSounds === 'function') {
             this.stopAllRoadSounds();
         }
@@ -1006,7 +1209,7 @@ startEngine() {
 
     updateTireNoise(speed, roadType, passengersCount = 0) {
         if (!this.tireGain || !this.tireFilter) return;
-        
+
         // Araç duruyorsa veya hız çok düşükse tüm yol ve rüzgar seslerini yumuşakça sustur
         if (isNaN(speed) || speed < 2) {
             this.tireGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
@@ -1032,42 +1235,46 @@ startEngine() {
 
         const windowVolBoost = this.isWindowOpen ? 0.15 : 0;
 
-                // 0. DOĞAL ÇEVRE & ŞEHİR AMBİYANSI (Kuş sesleri, sakin cadde)
+        // 0. DOĞAL ÇEVRE & ŞEHİR AMBİYANSI (Yalnızca düşük hızda duyulur; 40 km/s üstünde kuş/park sesi tamamen susar ki yüksek hız hissi kırılmasın!)
         if (this.sounds && this.sounds.cityAmbience) {
-            if (!this.sounds.cityAmbience.playing()) {
-                this.sounds.cityAmbience.volume(0);
-                this.sounds.cityAmbience.play();
+            if (speed >= 42) {
+                if (this.sounds.cityAmbience.playing()) {
+                    this.sounds.cityAmbience.volume(0);
+                    this.sounds.cityAmbience.pause();
+                }
+            } else {
+                if (!this.sounds.cityAmbience.playing()) {
+                    this.sounds.cityAmbience.volume(0);
+                    this.sounds.cityAmbience.play();
+                }
+                const fadeRatio = Math.max(0, 1 - (speed / 42));
+                const baseAmb = this.isWindowOpen ? 0.36 : 0.18;
+                this.sounds.cityAmbience.volume(baseAmb * fadeRatio);
             }
-            let targetAmbienceVol = this.isWindowOpen ? 0.45 : 0.25;
-            if (speed > 35) {
-                targetAmbienceVol = Math.max(0.08, targetAmbienceVol - ((speed - 35) / 60) * 0.15);
-            }
-            this.sounds.cityAmbience.volume(targetAmbienceVol);
         }
 
-        
-        // Otobüs İçi Yolcu & Kabin Ambiyansı (Canlı yolcu doluluğuna duyarlı akustik)
+        // Otobüs İçi Klima / Havalandırma Ambiyansı (Yalnızca klima açıkken çok hafif üfler; tıslama yapmaz)
         if (this.sounds && this.sounds.cabinAmbience) {
-            const passCount = (typeof passengersCount === 'number') ? passengersCount : 20;
-            if (passCount <= 0) {
+            const acActive = (typeof Game !== 'undefined' && !!Game.isACOn);
+            if (!acActive || speed < 2) {
                 if (this.sounds.cabinAmbience.playing()) {
-                    this.sounds.cabinAmbience.fade(this.sounds.cabinAmbience.volume(), 0, 400);
+                    this.sounds.cabinAmbience.fade(this.sounds.cabinAmbience.volume(), 0, 300);
+                    setTimeout(() => { if ((!acActive || speed < 2) && this.sounds.cabinAmbience) this.sounds.cabinAmbience.pause(); }, 320);
                 }
             } else {
                 if (!this.sounds.cabinAmbience.playing()) {
                     this.sounds.cabinAmbience.volume(0);
                     this.sounds.cabinAmbience.play();
                 }
-                const occupancyFactor = Math.min(1.0, passCount / 40);
-                const targetCabinVol = Math.min(0.25, (0.04 + (speed / 120) * 0.08) * (0.3 + occupancyFactor * 0.7));
-                this.sounds.cabinAmbience.volume(targetCabinVol);
+                this.sounds.cabinAmbience.volume(0.04);
             }
         }
 
-        // 1. ASFALT YOL SESİ (freesound_road_asphalt.mp3)
+        // 1. ASFALT YOL SESİ (Hızla birlikte belirginleşen ve hızlanan tok lastik yuvarlanması - 100 km/s'de gerçek sürat hissi verir, tıslama yapmaz!)
         if (isAsphalt && this.sounds.roadAsphalt) {
-            const targetAsphaltVol = Math.min(0.50, (speed / 90) * 0.42 + windowVolBoost);
-            const targetAsphaltRate = Math.min(1.30, Math.max(0.75, 0.75 + (speed / 100) * 0.45));
+            const speedNorm = Math.min(1.2, Math.max(0, speed / 100));
+            const targetAsphaltVol = Math.min(0.34, 0.04 + (speedNorm * 0.24) + (this.isWindowOpen ? 0.06 : 0));
+            const targetAsphaltRate = Math.min(1.62, Math.max(0.75, 0.75 + (speedNorm * 0.76)));
             if (!this.sounds.roadAsphalt.playing()) {
                 this.sounds.roadAsphalt.volume(0);
                 this.sounds.roadAsphalt.play();
@@ -1109,18 +1316,10 @@ startEngine() {
             setTimeout(() => { if (!isSandDirt && this.sounds.roadGravelAsphalt) this.sounds.roadGravelAsphalt.pause(); }, 200);
         }
 
-        // 4. KABİN VE AÇIK CAM RÜZGAR SESİ (freesound_road_wind_ambience.mp3)
-        if (speed >= 25 && this.sounds.roadWind) {
-            let targetWindVol = Math.min(0.35, ((speed - 25) / 75) * 0.30);
-            if (this.isWindowOpen) {
-                targetWindVol = Math.min(0.80, targetWindVol + 0.35 + ((speed - 25) / 75) * 0.25);
-            } else {
-                // NVH Akustik Çift Cam İzolasyonu: Setra (%98) ve Travego (%95) kabinlerinde rüzgar sesi yarı yarıya sönümlenir
-                const nvh = this.activeBusNvh || 70;
-                const windDamping = Math.max(0.45, 1.0 - (((nvh - 55) / 45) * 0.50));
-                targetWindVol *= windDamping;
-            }
-            const targetWindRate = Math.min(1.30, 0.90 + (speed / 100) * 0.30);
+        // 4. AÇIK CAM RÜZGAR SESİ (Cam kapalıyken tamamen sessizdir, tıslama yapmaz; yalnız Home ile cam açıkken ve yüksek hızda hafif duyulur)
+        if (this.isWindowOpen && speed >= 65 && this.sounds.roadWind) {
+            const targetWindVol = Math.min(0.22, ((speed - 65) / 65) * 0.20);
+            const targetWindRate = Math.min(1.15, 0.90 + (speed / 120) * 0.20);
             if (!this.sounds.roadWind.playing()) {
                 this.sounds.roadWind.volume(0);
                 this.sounds.roadWind.play();
@@ -1128,8 +1327,8 @@ startEngine() {
             this.sounds.roadWind.volume(targetWindVol);
             this.sounds.roadWind.rate(targetWindRate);
         } else if (this.sounds.roadWind && this.sounds.roadWind.playing()) {
-            this.sounds.roadWind.fade(this.sounds.roadWind.volume(), 0, 250);
-            setTimeout(() => { if (speed < 25 && this.sounds.roadWind) this.sounds.roadWind.pause(); }, 250);
+            this.sounds.roadWind.fade(this.sounds.roadWind.volume(), 0, 200);
+            setTimeout(() => { if ((!this.isWindowOpen || speed < 65) && this.sounds.roadWind) this.sounds.roadWind.pause(); }, 220);
         }
 
         // 5. Yol derz vuruntusu (davul/çekiç hissini önlemek için kaldırıldı)
@@ -1197,7 +1396,7 @@ startEngine() {
                 this.tunnelDelay.connect(this.tunnelWetGain);
                 this.tunnelWetGain.connect(this.ctx.destination);
             }
-        } catch(e) {
+        } catch (e) {
             console.error("Tunnel acoustics init error:", e);
         }
     }
@@ -1233,7 +1432,7 @@ startEngine() {
                 this.sounds.roadJointHit1.volume(0.80 * volumeFactor, id1);
                 this.sounds.roadJointHit1.rate(rateFactor, id1);
                 if (typeof this.sounds.roadJointHit1.stereo === 'function') this.sounds.roadJointHit1.stereo(-0.25, id1);
-            } catch(e) {}
+            } catch (e) { }
         }
         // Arka aks derz darbesi (Stereo hafif sağ, dingil mesafesi gecikmesiyle)
         setTimeout(() => {
@@ -1243,7 +1442,7 @@ startEngine() {
                     this.sounds.roadJointHit2.volume(0.90 * volumeFactor, id2);
                     this.sounds.roadJointHit2.rate(rateFactor * 0.96, id2);
                     if (typeof this.sounds.roadJointHit2.stereo === 'function') this.sounds.roadJointHit2.stereo(0.25, id2);
-                } catch(e) {}
+                } catch (e) { }
             }
         }, wheelbaseDelay);
     }
@@ -1264,7 +1463,7 @@ startEngine() {
                 this.sounds.roadJointHit.volume(0.85 * volumeFactor * suspDamping, id1);
                 this.sounds.roadJointHit.rate(isFast ? 0.95 : 1.15, id1);
                 if (typeof this.sounds.roadJointHit.stereo === 'function') this.sounds.roadJointHit.stereo(-0.25, id1);
-            } catch(e) {}
+            } catch (e) { }
         }
 
         // 2. Arka Aks Kasis Darbesi (Dingil gecikmesiyle)
@@ -1276,13 +1475,17 @@ startEngine() {
                     snd2.volume(0.95 * volumeFactor * suspDamping, id2);
                     snd2.rate(isFast ? 0.90 : 1.05, id2);
                     if (typeof snd2.stereo === 'function') snd2.stereo(0.25, id2);
-                } catch(e) {}
+                } catch (e) { }
             }
         }, wheelbaseDelay);
 
-        // 3. Sert geçişte yolcu sarsılma iniltisi
-        if (isFast && typeof this.playPassengerShock === 'function') {
-            setTimeout(() => { this.playPassengerShock(); }, wheelbaseDelay + 80);
+        // 3. Sert geçişte yolcu sarsılma iniltisi (yalnızca araçta yolcu varken)
+        if (isFast && typeof this.playPassengerShock === 'function' && (typeof Game === 'undefined' || (Game.passengersOnBoard || 0) > 0)) {
+            setTimeout(() => {
+                if (typeof Game === 'undefined' || (Game.passengersOnBoard || 0) > 0) {
+                    this.playPassengerShock();
+                }
+            }, wheelbaseDelay + 80);
         }
     }
 
@@ -1302,7 +1505,7 @@ startEngine() {
                 this.sounds.roadJointHit.volume(gainVal, id);
                 this.sounds.roadJointHit.rate(rateVal, id);
                 if (typeof this.sounds.roadJointHit.stereo === 'function') this.sounds.roadJointHit.stereo(panVal, id);
-            } catch(e) {}
+            } catch (e) { }
         }
     }
 
@@ -1333,15 +1536,22 @@ startEngine() {
 
     // Uzaktaki Ender Kaza Sesi
     playDistantCrash(pan = 0.5) {
-        if (!this.sounds || !this.sounds.crash) return;
+        if (!this.sounds || !this.sounds.crash || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
+        const safePan = Math.max(-1, Math.min(1, Number(pan) || 0));
         const id = this.sounds.crash.play();
-        this.sounds.crash.stereo(pan, id);
-        this.sounds.crash.volume(0.35, id);
+        if (typeof this.sounds.crash.stereo === 'function') {
+            this.sounds.crash.stereo(safePan, id);
+        }
+        this.sounds.crash.volume(Math.min(1.0, 0.35 * volScale), id);
     }
 
     // --- FREESOUND GERÇEK YOLCU AKUSTİK TEPKİLERİ ---
     playPassengerShock() {
-        if (!this.sounds || !this.sounds.passengerShock) return;
+        if (!this.sounds || !this.sounds.passengerShock || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
         const now = performance.now();
         if (this.lastPassengerShockTime && (now - this.lastPassengerShockTime < 6000)) return;
         this.lastPassengerShockTime = now;
@@ -1350,12 +1560,14 @@ startEngine() {
             if (typeof this.sounds.passengerShock.stereo === 'function') {
                 this.sounds.passengerShock.stereo((Math.random() - 0.5) * 0.5, id);
             }
-            this.sounds.passengerShock.volume(0.85, id);
-        } catch(e) {}
+            this.sounds.passengerShock.volume(0.85 * volScale, id);
+        } catch (e) { }
     }
 
     playPassengerBump() {
-        if (!this.sounds || !this.sounds.passengerBump) return;
+        if (!this.sounds || !this.sounds.passengerBump || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
         const now = performance.now();
         if (this.lastPassengerBumpTime && (now - this.lastPassengerBumpTime < 5000)) return;
         this.lastPassengerBumpTime = now;
@@ -1364,12 +1576,14 @@ startEngine() {
             if (typeof this.sounds.passengerBump.stereo === 'function') {
                 this.sounds.passengerBump.stereo((Math.random() - 0.5) * 0.5, id);
             }
-            this.sounds.passengerBump.volume(0.85, id);
-        } catch(e) {}
+            this.sounds.passengerBump.volume(0.85 * volScale, id);
+        } catch (e) { }
     }
 
     playPassengerDiscontent() {
-        if (!this.sounds || !this.sounds.passengerDiscontent) return;
+        if (!this.sounds || !this.sounds.passengerDiscontent || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
         const now = performance.now();
         if (this.lastPassengerDiscontentTime && (now - this.lastPassengerDiscontentTime < 14000)) return;
         this.lastPassengerDiscontentTime = now;
@@ -1378,12 +1592,14 @@ startEngine() {
             if (typeof this.sounds.passengerDiscontent.stereo === 'function') {
                 this.sounds.passengerDiscontent.stereo((Math.random() - 0.5) * 0.5, id);
             }
-            this.sounds.passengerDiscontent.volume(0.80, id);
-        } catch(e) {}
+            this.sounds.passengerDiscontent.volume(0.80 * volScale, id);
+        } catch (e) { }
     }
 
     playPassengerGroan() {
-        if (!this.sounds || !this.sounds.passengerGroan) return;
+        if (!this.sounds || !this.sounds.passengerGroan || this.isMuted) return;
+        const volScale = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volScale <= 0.01) return;
         const now = performance.now();
         if (this.lastPassengerGroanTime && (now - this.lastPassengerGroanTime < 22000)) return;
         this.lastPassengerGroanTime = now;
@@ -1392,29 +1608,49 @@ startEngine() {
             if (typeof this.sounds.passengerGroan.stereo === 'function') {
                 this.sounds.passengerGroan.stereo((Math.random() - 0.5) * 0.5, id);
             }
-            this.sounds.passengerGroan.volume(0.80, id);
-        } catch(e) {}
+            this.sounds.passengerGroan.volume(0.80 * volScale, id);
+        } catch (e) { }
     }
 
     updatePassengerCabinMurmur(passengerCount = 0, isDriving = false) {
         if (!this.sounds || !this.sounds.passengerMurmur) return;
-        if (!isDriving || passengerCount <= 0) {
-            if (this.sounds.passengerMurmur.playing()) {
-                this.sounds.passengerMurmur.fade(this.sounds.passengerMurmur.volume(), 0, 600);
-                setTimeout(() => {
-                    try { if (this.sounds.passengerMurmur) this.sounds.passengerMurmur.pause(); } catch(e){}
-                }, 600);
+        const volScale = (!this.isMuted && typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : (this.isMuted ? 0 : 1.0);
+        const manualRpMurmur = (typeof RoleplaySystem !== 'undefined' && RoleplaySystem.isMurmurPlaying);
+        if (!isDriving || passengerCount < 3 || volScale <= 0.01 || manualRpMurmur) {
+            this._lastMurmurTargetVol = 0;
+            if (this.sounds.passengerMurmur.playing() && !this._murmurFadingOut) {
+                this._murmurFadingOut = true;
+                this.sounds.passengerMurmur.fade(this.sounds.passengerMurmur.volume(), 0, 500);
+                if (this._murmurPauseTimer) clearTimeout(this._murmurPauseTimer);
+                this._murmurPauseTimer = setTimeout(() => {
+                    this._murmurFadingOut = false;
+                    this._murmurPauseTimer = null;
+                    try {
+                        if (this.sounds && this.sounds.passengerMurmur && (this._lastMurmurTargetVol || 0) <= 0.005) {
+                            this.sounds.passengerMurmur.pause();
+                        }
+                    } catch (e) { }
+                }, 520);
             }
             return;
         }
 
-        // Yolcu sayısına göre tatlı bir kabin içi yaşam mırıltısı
-        const targetVol = Math.min(0.12, 0.03 + (passengerCount / 60) * 0.09);
+        if (this._murmurPauseTimer) {
+            clearTimeout(this._murmurPauseTimer);
+            this._murmurPauseTimer = null;
+        }
+        this._murmurFadingOut = false;
+
+        // En az 3 yolcu varken tatlı kabin mırıltısı (her karede fade sıfırlanmasını önlemek için eşikli güncelleme)
+        const duckMult = this._isDuckedForAnnouncement ? 0.28 : 1.0;
+        const targetVol = Math.min(0.11, 0.025 + (passengerCount / 60) * 0.085) * volScale * duckMult;
         if (!this.sounds.passengerMurmur.playing()) {
+            this._lastMurmurTargetVol = targetVol;
             this.sounds.passengerMurmur.volume(0);
             this.sounds.passengerMurmur.play();
-            this.sounds.passengerMurmur.fade(0, targetVol, 1200);
-        } else {
+            this.sounds.passengerMurmur.fade(0, targetVol, 900);
+        } else if (typeof this._lastMurmurTargetVol !== 'number' || Math.abs(this._lastMurmurTargetVol - targetVol) > 0.008) {
+            this._lastMurmurTargetVol = targetVol;
             this.sounds.passengerMurmur.fade(this.sounds.passengerMurmur.volume(), targetVol, 400);
         }
     }
@@ -1483,66 +1719,180 @@ startEngine() {
 
     playHandbrakeAir() {
         if (this.sounds && this.sounds.handbrakeAir) {
-            try { this.sounds.handbrakeAir.play(); } catch(e){}
+            try { this.sounds.handbrakeAir.play(); } catch (e) { }
         } else if (typeof this.playAirBrake === 'function') {
             this.playAirBrake();
         }
     }
 
+    _playSingleReversePulse() {
+        if (!this.isReverseBeeping) return;
+        this.init();
+        if (!this.ctx) return;
+        const volPref = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volPref <= 0.01) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => { });
+        }
+
+        try {
+            const now = this.ctx.currentTime;
+            const peakGain = Math.min(0.32, 0.25 * Math.max(0.35, volPref));
+            // Kısa, pürüzsüz, tıkırtısız ve yabancı motor sesi içermeyen geri vites sinyali (0.17s bip + 0.39s sessizlik)
+            const tStart = now + 0.005;
+            const tHoldEnd = tStart + 0.010 + 0.140;
+            const tEnd = tHoldEnd + 0.020;
+
+            const masterGain = this.ctx.createGain();
+            masterGain.gain.setValueAtTime(1.0, now);
+            this._activeReversePulseGain = masterGain;
+
+            const lp = this.ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(2300, now);
+            lp.Q.setValueAtTime(0.7, now);
+
+            masterGain.connect(lp);
+            lp.connect(this.ctx.destination);
+
+            const osc = this.ctx.createOscillator();
+            const env = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1210, tStart);
+
+            env.gain.setValueAtTime(0.0001, tStart);
+            env.gain.linearRampToValueAtTime(peakGain, tStart + 0.010);
+            env.gain.setValueAtTime(peakGain, tHoldEnd);
+            env.gain.linearRampToValueAtTime(0.0001, tEnd);
+
+            osc.connect(env);
+            env.connect(masterGain);
+            osc.start(tStart);
+            osc.stop(tEnd + 0.01);
+
+            const bodyOsc = this.ctx.createOscillator();
+            const bodyEnv = this.ctx.createGain();
+            bodyOsc.type = 'triangle';
+            bodyOsc.frequency.setValueAtTime(1210, tStart);
+
+            bodyEnv.gain.setValueAtTime(0.0001, tStart);
+            bodyEnv.gain.linearRampToValueAtTime(peakGain * 0.16, tStart + 0.010);
+            bodyEnv.gain.setValueAtTime(peakGain * 0.16, tHoldEnd);
+            bodyEnv.gain.linearRampToValueAtTime(0.0001, tEnd);
+
+            bodyOsc.connect(bodyEnv);
+            bodyEnv.connect(masterGain);
+            bodyOsc.start(tStart);
+            bodyOsc.stop(tEnd + 0.01);
+        } catch (e) { }
+    }
+
     startReverseBeep() {
         if (this.isReverseBeeping) return;
         this.isReverseBeeping = true;
-        if (this.sounds && this.sounds.reverseBeep) {
-            try {
-                this.sounds.reverseBeep.volume(0.85);
-                this.sounds.reverseBeep.play();
-            } catch(e){}
+        if (this._reverseBeepInterval) {
+            clearInterval(this._reverseBeepInterval);
+            this._reverseBeepInterval = null;
         }
+        this._playSingleReversePulse();
+        this._reverseBeepInterval = setInterval(() => {
+            if (!this.isReverseBeeping) {
+                clearInterval(this._reverseBeepInterval);
+                this._reverseBeepInterval = null;
+                return;
+            }
+            this._playSingleReversePulse();
+        }, 560);
     }
 
     stopReverseBeep() {
-        if (!this.isReverseBeeping) return;
+        if (this._reverseBeepInterval) {
+            clearInterval(this._reverseBeepInterval);
+            this._reverseBeepInterval = null;
+        }
+        if (!this.isReverseBeeping && !this._activeReversePulseGain) return;
         this.isReverseBeeping = false;
-        if (this.sounds && this.sounds.reverseBeep) {
+        if (this._activeReversePulseGain && this.ctx) {
             try {
-                this.sounds.reverseBeep.fade(this.sounds.reverseBeep.volume(), 0, 200);
-                setTimeout(() => {
-                    if (!this.isReverseBeeping && this.sounds && this.sounds.reverseBeep) {
-                        this.sounds.reverseBeep.stop();
-                    }
-                }, 220);
-            } catch(e){
-                try { this.sounds.reverseBeep.stop(); } catch(e2){}
-            }
+                const now = this.ctx.currentTime;
+                this._activeReversePulseGain.gain.cancelScheduledValues(now);
+                this._activeReversePulseGain.gain.setValueAtTime(this._activeReversePulseGain.gain.value || 0.2, now);
+                this._activeReversePulseGain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+            } catch (e) { }
+            this._activeReversePulseGain = null;
+        }
+        if (this.sounds && this.sounds.reverseBeep) {
+            try { this.sounds.reverseBeep.stop(); } catch (e) { }
         }
     }
 
     toggleReverseBeepDemo() {
+        if (this._reverseDemoTimeout) {
+            clearTimeout(this._reverseDemoTimeout);
+            this._reverseDemoTimeout = null;
+        }
         if (this.isReverseBeeping) {
             this.stopReverseBeep();
         } else {
             this.startReverseBeep();
-            setTimeout(() => { this.stopReverseBeep(); }, 4000);
+            this._reverseDemoTimeout = setTimeout(() => {
+                this.stopReverseBeep();
+                this._reverseDemoTimeout = null;
+            }, 2200);
         }
     }
 
     updateCrowdAmbience(passengerCount = 0, isDoorOpen = false, isStation = false) {
         if (!this.sounds || !this.sounds.crowdWalla) return;
-        let targetVol = 0;
-        if (passengerCount > 0) {
-            // 1 yolcudan 50 yolcuya kadar yumuşak artış
-            targetVol = Math.min(0.70, 0.15 + (passengerCount / 40) * 0.45);
+        const volScale = (!this.isMuted && typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : (this.isMuted ? 0 : 1.0);
+        let rawVol = 0;
+        if (passengerCount >= 6) {
+            // Gerçekçi kabin kalabalık uğultusu: en az 6 yolcuda başlar, NVDA ve diyalogları asla bastırmaz
+            rawVol = Math.min(0.14, 0.03 + ((passengerCount - 5) / 45) * 0.11);
         }
         if (isStation && isDoorOpen) {
-            // Durakta kapı açılınca durak kalabalığı içeri dolar
-            targetVol = Math.max(targetVol, 0.45);
+            const waitEl = (typeof document !== 'undefined') ? document.getElementById('stop-waiting-count') : null;
+            const waitingCount = waitEl ? (parseInt(waitEl.innerText, 10) || 0) : 0;
+            if (waitingCount >= 3 || passengerCount >= 6) {
+                rawVol = Math.max(rawVol, Math.min(0.22, 0.07 + (waitingCount / 25) * 0.15));
+            }
         }
-        
-        if (targetVol > 0.02 && !this.sounds.crowdWalla.playing()) {
+        const targetVol = rawVol * volScale;
+
+        if (targetVol <= 0.005) {
+            this._lastCrowdTargetVol = 0;
+            if (this.sounds.crowdWalla.playing() && !this._crowdFadingOut) {
+                this._crowdFadingOut = true;
+                this.sounds.crowdWalla.fade(this.sounds.crowdWalla.volume(), 0, 450);
+                if (this._crowdPauseTimer) clearTimeout(this._crowdPauseTimer);
+                this._crowdPauseTimer = setTimeout(() => {
+                    this._crowdFadingOut = false;
+                    this._crowdPauseTimer = null;
+                    try {
+                        if (this.sounds && this.sounds.crowdWalla && (this._lastCrowdTargetVol || 0) <= 0.005) {
+                            this.sounds.crowdWalla.pause();
+                        }
+                    } catch (e) { }
+                }, 470);
+            }
+            return;
+        }
+
+        if (this._crowdPauseTimer) {
+            clearTimeout(this._crowdPauseTimer);
+            this._crowdPauseTimer = null;
+        }
+        this._crowdFadingOut = false;
+
+        if (!this.sounds.crowdWalla.playing()) {
+            this._lastCrowdTargetVol = targetVol;
             this.sounds.crowdWalla.volume(0.01);
             this.sounds.crowdWalla.play();
+            this.sounds.crowdWalla.fade(0.01, targetVol, 500);
+        } else if (typeof this._lastCrowdTargetVol !== 'number' || Math.abs(this._lastCrowdTargetVol - targetVol) > 0.01) {
+            this._lastCrowdTargetVol = targetVol;
+            this.sounds.crowdWalla.fade(this.sounds.crowdWalla.volume(), targetVol, 500);
         }
-        this.sounds.crowdWalla.fade(this.sounds.crowdWalla.volume(), targetVol, 500);
     }
 
     toggleCrowdDemo() {
@@ -1596,53 +1946,56 @@ startEngine() {
 
         // 2. HTML5 Audio nesnelerini anında durdur ve sıfırla
         if (this.currentAccelAudio) {
-            try { this.currentAccelAudio.pause(); this.currentAccelAudio.currentTime = 0; } catch(e){}
+            try { this.currentAccelAudio.pause(); this.currentAccelAudio.currentTime = 0; } catch (e) { }
             this.currentAccelAudio = null;
         }
         if (this.enginePreviewAudio) {
-            try { this.enginePreviewAudio.pause(); this.enginePreviewAudio.currentTime = 0; } catch(e){}
+            try { this.enginePreviewAudio.pause(); this.enginePreviewAudio.currentTime = 0; } catch (e) { }
             this.enginePreviewAudio = null;
         }
         if (this.currentRampAudio) {
-            try { this.currentRampAudio.pause(); this.currentRampAudio.currentTime = 0; } catch(e){}
+            try { this.currentRampAudio.pause(); this.currentRampAudio.currentTime = 0; } catch (e) { }
             this.currentRampAudio = null;
         }
         if (this.currentWindowAudio) {
-            try { this.currentWindowAudio.pause(); this.currentWindowAudio.currentTime = 0; } catch(e){}
+            try { this.currentWindowAudio.pause(); this.currentWindowAudio.currentTime = 0; } catch (e) { }
             this.currentWindowAudio = null;
         }
 
-        // 3. Retarder sesini tamamen kes
+        // 3. Retarder ve Geri Vites seslerini tamamen kes
         if (typeof this.stopRetarder === 'function') {
             this.stopRetarder();
+        }
+        if (typeof this.stopReverseBeep === 'function') {
+            this.stopReverseBeep();
         }
 
         // 4. Howler üzerindeki tüm efektleri sustur
         if (this.sounds) {
             const effectKeys = [
-                'start', 'engine', 'airBrake', 'kneeling', 'doorOpen', 'doorClose',
+                'start', 'engine', 'airBrake', 'kneeling', 'doorOpen', 'doorClose', 'turnTick',
                 'akbilTam', 'akbilOgrenci', 'akbilAylik', 'akbilAktarma', 'akbilUcretsiz', 'akbilHata', 'busValidator', 'stopRequest', 'retarder', 'speedBump',
-                'horn', 'tireScreech', 'passengerShock', 'passengerBump', 'passengerDiscontent', 'passengerGroan', 'passengerMurmur',
+                'horn', 'airHorn', 'tireScreech', 'passengerShock', 'passengerBump', 'passengerDiscontent', 'passengerGroan', 'passengerMurmur',
                 'teaPour', 'teaStir', 'trolleyCart', 'snackWrapper', 'stationChime', 'luggageSuitcase', 'policeSiren', 'tachographPrint', 'thunderclap', 'distantFoghorn', 'radioSquelch',
                 'crowdWalla', 'dinerAmbience', 'reverseBeep', 'handbrakeAir',
                 'turboWhistle', 'turboWastegate', 'chassisCreak', 'ecasLeveling', 'radiatorFan', 'airDryerPurge'
             ];
             effectKeys.forEach(k => {
                 if (this.sounds[k] && typeof this.sounds[k].stop === 'function') {
-                    try { this.sounds[k].stop(); } catch(e){}
+                    try { this.sounds[k].stop(); } catch (e) { }
                 }
             });
         }
 
         // 5. Web Audio API rölanti / motor gain'lerini sessize al
         if (this.idleGain && this.ctx) {
-            try { this.idleGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch(e){}
+            try { this.idleGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch (e) { }
         }
         if (this.engineMasterGain && this.ctx) {
-            try { this.engineMasterGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch(e){}
+            try { this.engineMasterGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch (e) { }
         }
         if (this.retarderGain && this.ctx) {
-            try { this.retarderGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch(e){}
+            try { this.retarderGain.gain.setValueAtTime(0, this.ctx.currentTime); } catch (e) { }
         }
 
         // 6. Çevre ve yol seslerini durdur
@@ -1653,42 +2006,65 @@ startEngine() {
 
     stopAllRoadSounds() {
         if (!this.sounds) return;
-        ['roadAsphalt', 'roadGravel', 'roadGravelAsphalt', 'roadWind', 'cityAmbience', 'cabinAmbience'].forEach(key => {
+        ['roadAsphalt', 'roadGravel', 'roadGravelAsphalt', 'roadWind', 'cityAmbience', 'cabinAmbience', 'snowTires'].forEach(key => {
             const snd = this.sounds[key];
-            if (snd && snd.playing()) {
+            if (snd && snd.playing() && !snd._mikyasFadingOut) {
+                snd._mikyasFadingOut = true;
                 snd.fade(snd.volume(), 0, 200);
-                setTimeout(() => { if (snd) snd.pause(); }, 200);
+                setTimeout(() => {
+                    if (snd) {
+                        snd.pause();
+                        snd._mikyasFadingOut = false;
+                    }
+                }, 220);
             }
         });
     }
 
-    updateEngineSound(speed, rpm = null, gear = null) {
-        if (!this.isEngineRunning || !this.idleSource) return;
-        
-        // Vites Değişimi Kontrolü (Hava tahliye sesi)
+    updateEngineSound(speed, rpm = null, gear = null, isThrottle = false) {
+        if (!this.isEngineRunning || !this.idleSource || !this.ctx) return;
+
         if (gear !== null && gear !== this.currentGear) {
-            if (gear > this.currentGear) {
-                // Vites büyüttüğünde tıslama
-                this.playGearShiftSound();
-            }
             this.currentGear = gear;
         }
 
-        // RÖLANTİ SESİ ASLA KALINLAŞIP İNCELMEYECEK - 100% SABİT DOĞAL TON (1.000)
-        // Hiçbir devirde veya hızda rölanti sesi suni olarak inceltilmez ya da kalınlaştırılmaz.
-        if (this.idleSource.playbackRate && this.idleSource.playbackRate.value !== 1.0) {
-            this.idleSource.playbackRate.setValueAtTime(1.0, this.ctx.currentTime);
-        }
-        this.currentIdleRate = 1.0;
+        const now = this.ctx.currentTime;
+        const safeSpeed = Math.max(0, Number(speed) || 0);
+        const safeRpm = (typeof rpm === 'number' && !isNaN(rpm)) ? rpm : 800;
+        const rpmRatio = Math.max(0, Math.min(1.15, (safeRpm - 800) / 1600));
+        const speedRatio = Math.max(0, Math.min(1.25, safeSpeed / 100));
 
-        // RÖLANTİ SES SEVİYESİ ASLA YÜKSELİP ALÇALMAYACAK - 100% SABİT SEVİYE (1.000)
-        if (this.idleGain && this.idleGain.gain && this.idleGain.gain.value !== 1.0) {
-            this.idleGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        // GERÇEK YÜKSEK SÜRAT VE DEVİR HİSSİ:
+        // Rölantide 1.00x sakin dizel; hızlandıkça ve 100 km/s'ye köklendiğinde 1.85x'e kadar canlı ve güçlü motor kükremesi (sıfır tıslama!)
+        const targetRate = 1.0 + (rpmRatio * 0.46) + (speedRatio * 0.34) + (isThrottle ? 0.07 : 0.0);
+        if (this.idleSource.playbackRate) {
+            this.idleSource.playbackRate.setTargetAtTime(targetRate, now, 0.09);
+        }
+        this.currentIdleRate = targetRate;
+
+        // Rölantide sakin (0.50), 100 km/s tam gazda tok ve doygun (0.86); anons sırasında otomatik kısılır
+        const duckMult = this._isDuckedForAnnouncement ? 0.38 : 1.0;
+        const targetEngineGain = (0.50 + (isThrottle ? 0.16 : 0.0) + (rpmRatio * 0.10) + (speedRatio * 0.10)) * duckMult;
+        if (this.idleGain && this.idleGain.gain) {
+            this.idleGain.gain.setTargetAtTime(targetEngineGain, now, 0.09);
+        }
+
+        if (this.engineCabinFilter) {
+            const nvh = (typeof this.activeBusNvh === 'number') ? this.activeBusNvh : 70;
+            const normNvh = Math.max(0, Math.min(1, (nvh - 55) / 45));
+            const baseCutoff = 2800 - (normNvh * 900);
+            const dynamicCutoff = Math.min(3700, baseCutoff + (speedRatio * 650) + (isThrottle ? 300 : 0));
+            this.engineCabinFilter.frequency.setTargetAtTime(dynamicCutoff, now, 0.12);
+        }
+
+        if (this.engineBassFilter) {
+            const baseBoost = (this.activeSoundProfile && typeof this.activeSoundProfile.bassBoost === 'number') ? this.activeSoundProfile.bassBoost : 0;
+            this.engineBassFilter.gain.setTargetAtTime(baseBoost + (isThrottle ? 3.2 : 0) + (speedRatio * 1.4), now, 0.12);
         }
 
         // Retarder kontrolü (Frenleme esnasında)
         const isBrakingNow = (typeof Game !== 'undefined') && (Game.isBrakeKeyDown || (Game.keys && (Game.keys.s || Game.keys.arrowdown)) || (Game.retarderLevel && Game.retarderLevel > 0));
-        this.updateRetarder(speed, isBrakingNow);
+        this.updateRetarder(safeSpeed, isBrakingNow);
     }
 
     // --- HAVA DURUMU VE SİLECEK (YENİ) ---
@@ -1711,7 +2087,7 @@ startEngine() {
             this.weatherSource.loop = true;
 
             this.weatherFilter = this.ctx.createBiquadFilter();
-            
+
             this.weatherFilter.type = 'lowpass';
             this.weatherFilter.frequency.value = 400; // Kar ezilme sesi (daha boğuk ve derin)
 
@@ -1734,9 +2110,9 @@ startEngine() {
 
     setRainIntensity(intensity) {
         if (this.currentWeather !== 'rainy') return;
-        
+
         const rainSounds = [this.sounds.rain8, this.sounds.rain9, this.sounds.rain10, this.sounds.rain11];
-        
+
         rainSounds.forEach((snd, index) => {
             if (!snd.playing()) {
                 snd.volume(0);
@@ -1757,7 +2133,7 @@ startEngine() {
             this.weatherSource.disconnect();
             this.weatherSource = null;
         }
-        
+
         if (this.sounds.rain8) {
             const rainSounds = [this.sounds.rain8, this.sounds.rain9, this.sounds.rain10, this.sounds.rain11];
             rainSounds.forEach(snd => {
@@ -1785,7 +2161,7 @@ startEngine() {
             setTimeout(() => { if (this.sounds.snowTires) this.sounds.snowTires.pause(); }, 200);
         }
     }
-    
+
     // --- SAVRULMA VE ZORLANMA EFEKTİ (SKIDDING) ---
     playTireScreech(intensity) {
         if (!this.sounds || !this.sounds.tireScreech) return;
@@ -1818,7 +2194,7 @@ startEngine() {
             clearTimeout(this.wiperTimeout);
             this.wiperTimeout = null;
         }
-        
+
         this.isWiperOn = !this.isWiperOn;
         if (this.speak) {
             this.speak(this.isWiperOn ? "Silecekler açıldı" : "Silecekler kapandı");
@@ -1830,44 +2206,56 @@ startEngine() {
 
     playWiperCycle() {
         if (!this.isWiperOn || !this.ctx) return;
-        
+
         // Mekanik silecek motoru ve kauçuk sürtünme sesi (Triangle osc)
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        
+
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(100, this.ctx.currentTime);
         osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.5);
-        
+
         gain.gain.setValueAtTime(0, this.ctx.currentTime);
         gain.gain.linearRampToValueAtTime(0.08, this.ctx.currentTime + 0.2);
         gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.6);
-        
+
         osc.connect(gain);
         gain.connect(this.environmentMixer);
-        
+
         osc.start();
         osc.stop(this.ctx.currentTime + 0.6);
-        
+
         // Döngü
         this.wiperTimeout = setTimeout(() => {
             this.playWiperCycle();
         }, 1200);
     }
-    
+
     playSwitchClick() {
+        if (this.isMuted) return;
+        const nowMs = Date.now();
+        if (this._lastSwitchClickMs && (nowMs - this._lastSwitchClickMs < 140)) return;
+        this._lastSwitchClickMs = nowMs;
         this.init();
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(400, this.ctx.currentTime);
-        osc.frequency.setValueAtTime(300, this.ctx.currentTime + 0.05);
-        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
-        osc.connect(gain);
-        gain.connect(this.environmentMixer);
-        osc.start(this.ctx.currentTime);
-        osc.stop(this.ctx.currentTime + 0.1);
+        if (!this.ctx) return;
+        try {
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(320, t);
+            osc.frequency.exponentialRampToValueAtTime(190, t + 0.045);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.14, t + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+            osc.connect(gain);
+            gain.connect(this.environmentMixer || this.ctx.destination);
+            osc.onended = () => {
+                try { osc.disconnect(); gain.disconnect(); } catch (e) { }
+            };
+            osc.start(t);
+            osc.stop(t + 0.06);
+        } catch (e) { }
     }
 
     // AKILLI KOKPİT AKUSTİK NAVİGASYON VE HEDEF BİP TONU
@@ -1933,41 +2321,41 @@ startEngine() {
         osc.start(this.ctx.currentTime);
         osc.stop(this.ctx.currentTime + 0.3);
     }
-    
+
     // --- EGZOZ VE HASAR SESLERİ ---
-    
+
     playRearCrash() {
         this.init();
         const panner = this.ctx.createStereoPanner();
         panner.pan.value = 0; // Merkezden ama boğuk
-        
+
         // Tok ve güçlü çarpma (Arkadan)
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         const filter = this.ctx.createBiquadFilter();
-        
+
         osc.type = 'square';
         osc.frequency.setValueAtTime(150, this.ctx.currentTime);
         osc.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.5);
-        
+
         filter.type = 'lowpass';
         filter.frequency.value = 400; // Sesi boğuk yapar (arkadan gelme hissi)
-        
+
         gain.gain.setValueAtTime(1.5, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
-        
+
         osc.connect(filter);
         filter.connect(gain);
         gain.connect(panner);
         panner.connect(this.environmentMixer);
-        
+
         osc.start(this.ctx.currentTime);
         osc.stop(this.ctx.currentTime + 0.5);
-        
-        // Åangırtı Sesi (Kopan metal parçası)
+
+        // Şangırtı Sesi (Kopan metal parçası)
         setTimeout(() => this.playUnderbodyHit(), 200);
     }
-    
+
     playUnderbodyHit() {
         this.init();
         const bufferSize = this.ctx.sampleRate * 0.5;
@@ -1976,130 +2364,61 @@ startEngine() {
         for (let i = 0; i < bufferSize; i++) {
             data[i] = Math.random() * 2 - 1;
         }
-        
+
         const noise = this.ctx.createBufferSource();
         noise.buffer = buffer;
-        
+
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'highpass';
         filter.frequency.value = 2000;
-        
+
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(1.0, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
-        
+
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this.environmentMixer);
-        
+
         noise.start(0);
     }
-    
+
     startExhaustDrag() {
-        if (!this.ctx || this.exhaustDragSource) return;
-        
-        const bufferSize = this.ctx.sampleRate * 2;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = Math.random() * 2 - 1;
-        }
-        
-        this.exhaustDragSource = this.ctx.createBufferSource();
-        this.exhaustDragSource.buffer = buffer;
-        this.exhaustDragSource.loop = true;
-        
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 4000;
-        
-        this.exhaustDragGain = this.ctx.createGain();
-        this.exhaustDragGain.gain.value = 0;
-        
-        this.exhaustDragSource.connect(filter);
-        filter.connect(this.exhaustDragGain);
-        this.exhaustDragGain.connect(this.environmentMixer);
-        
-        this.exhaustDragSource.start(0);
+        this.stopExhaustDrag();
     }
-    
+
     stopExhaustDrag() {
         if (this.exhaustDragSource) {
-            this.exhaustDragSource.stop();
-            this.exhaustDragSource.disconnect();
+            try { this.exhaustDragSource.stop(); this.exhaustDragSource.disconnect(); } catch (e) { }
             this.exhaustDragSource = null;
         }
         this.exhaustDragGain = null;
     }
-    
+
     startExhaustWarning() {
-        if (!this.ctx || this.exhaustWarningSource) return;
-        
-        const bufferSize = this.ctx.sampleRate * 2;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = Math.random() * 2 - 1; // Beyaz gürültü (tıslama/hava kaçağı)
-        }
-        
-        this.exhaustWarningSource = this.ctx.createBufferSource();
-        this.exhaustWarningSource.buffer = buffer;
-        this.exhaustWarningSource.loop = true;
-        
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.value = 5000; // İnce hava ıslığı/tıslama sesi
-        
-        this.exhaustWarningGain = this.ctx.createGain();
-        this.exhaustWarningGain.gain.value = 0;
-        
-        this.exhaustWarningSource.connect(filter);
-        filter.connect(this.exhaustWarningGain);
-        this.exhaustWarningGain.connect(this.environmentMixer);
-        
-        this.exhaustWarningSource.start(0);
+        // Yapay 5000 Hz beyaz gürültü tıslaması ("tısssssssss") tamamen devre dışı bırakıldı
+        this.stopExhaustWarning();
     }
-    
+
     stopExhaustWarning() {
         if (this.exhaustWarningSource) {
-            this.exhaustWarningSource.stop();
-            this.exhaustWarningSource.disconnect();
+            try { this.exhaustWarningSource.stop(); this.exhaustWarningSource.disconnect(); } catch (e) { }
             this.exhaustWarningSource = null;
         }
         this.exhaustWarningGain = null;
     }
-    
+
     updateExhaustWarning(speed) {
-        if (!this.exhaustWarningGain) return;
-        if (speed < 5) {
-            this.exhaustWarningGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
-        } else {
-            // Hız arttıkça tıslama daha çok duyulur
-            let targetVol = Math.min(0.3, 0.05 + (speed / 200));
-            this.exhaustWarningGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.2);
-        }
+        return;
     }
 
     updateExhaustDrag(speed) {
-        if (!this.exhaustDragGain || !this.ctx) return;
-        if (speed < 5) {
-            this.exhaustDragGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
-        } else {
-            // Kopuk egzoz sürtünme gürültüsü
-            let targetVol = Math.min(0.45, 0.10 + (speed / 160));
-            this.exhaustDragGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.2);
-        }
+        return;
     }
-    
-    // --- VİTES SESİ (Freesound Pnömatik Şanzıman Hava Tahliyesi) ---
+
+    // --- VİTES SESİ (Gaza basarken tıslama yapmaması için sessiz geçiş) ---
     playGearShiftSound() {
-        if (this.sounds && this.sounds.ecasLeveling) {
-            try {
-                const id = this.sounds.ecasLeveling.play();
-                this.sounds.ecasLeveling.volume(0.28, id);
-                this.sounds.ecasLeveling.rate(1.22, id);
-            } catch (e) {}
-        }
+        return;
     }
 
     playDoorOpen() {
@@ -2117,42 +2436,42 @@ startEngine() {
             try {
                 this.sounds.gongTekli.play();
                 return;
-            } catch(e) {}
+            } catch (e) { }
         }
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
-        
+
         // Ana akustik zil tonu (G6: 1568 Hz)
         const bellOsc1 = this.ctx.createOscillator();
         const bellGain1 = this.ctx.createGain();
         bellOsc1.type = 'sine';
         bellOsc1.frequency.setValueAtTime(1567.98, now);
-        
+
         // Üst harmonik zil tınlaması (3136 Hz)
         const bellOsc2 = this.ctx.createOscillator();
         const bellGain2 = this.ctx.createGain();
         bellOsc2.type = 'sine';
         bellOsc2.frequency.setValueAtTime(3135.96, now);
-        
+
         // Metalik gövde rezonansı (2349 Hz)
         const bellOsc3 = this.ctx.createOscillator();
         const bellGain3 = this.ctx.createGain();
         bellOsc3.type = 'triangle';
         bellOsc3.frequency.setValueAtTime(2349.32, now);
-        
+
         // Zarf (Envelope): Çekiç vuruşu ve kristal sönüm
         bellGain1.gain.setValueAtTime(0.001, now);
         bellGain1.gain.exponentialRampToValueAtTime(0.48, now + 0.005);
         bellGain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
-        
+
         bellGain2.gain.setValueAtTime(0.001, now);
         bellGain2.gain.exponentialRampToValueAtTime(0.24, now + 0.004);
         bellGain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
-        
+
         bellGain3.gain.setValueAtTime(0.001, now);
         bellGain3.gain.exponentialRampToValueAtTime(0.14, now + 0.006);
         bellGain3.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
-        
+
         const outDest = this.environmentMixer || this.ctx.destination;
         bellOsc1.connect(bellGain1);
         bellGain1.connect(outDest);
@@ -2160,7 +2479,7 @@ startEngine() {
         bellGain2.connect(outDest);
         bellOsc3.connect(bellGain3);
         bellGain3.connect(outDest);
-        
+
         bellOsc1.start(now);
         bellOsc2.start(now);
         bellOsc3.start(now);
@@ -2177,7 +2496,7 @@ startEngine() {
                 const id = this.sounds.ecasLeveling.play();
                 this.sounds.ecasLeveling.volume(0.60, id);
                 this.sounds.ecasLeveling.rate(0.95, id);
-            } catch (e) {}
+            } catch (e) { }
         }
     }
 
@@ -2197,22 +2516,22 @@ startEngine() {
         }
         const noise = this.ctx.createBufferSource();
         noise.buffer = buffer;
-        
+
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(1600, now);
         filter.Q.value = 1.8;
-        
+
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.42, now);
         gain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
-        
+
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this.environmentMixer || this.ctx.destination);
         noise.start(now);
-        
-        try { this.sounds.doorOpen.play(); } catch(e){}
+
+        try { this.sounds.doorOpen.play(); } catch (e) { }
     }
 
     // --- PNÖMATİK KAPI KAPANMA & MÜHÜR BASINCI ---
@@ -2222,8 +2541,8 @@ startEngine() {
             this.playDoorClose();
             return;
         }
-        try { this.sounds.doorClose.play(); } catch(e){}
-        
+        try { this.sounds.doorClose.play(); } catch (e) { }
+
         // 0.35 sn sonra kapı kanatları yuvasına otururken pnömatik kilit sesi
         setTimeout(() => {
             if (!this.ctx) return;
@@ -2252,7 +2571,7 @@ startEngine() {
     // --- RESMÎ TELSİZ AKUSTİĞİ: YUMUŞAK MANDAL VE ROGER BEEP ---
     playRadioSquelch(isOpening = true) {
         this.init();
-        
+
         let playedAudio = false;
         try {
             const soundFile = isOpening ? 'sounds/freesound_radio_start.mp3' : 'sounds/freesound_radio_end.mp3';
@@ -2260,10 +2579,10 @@ startEngine() {
             a.volume = isOpening ? 0.20 : 0.15; // Kulağı asla rahatsız etmeyen, yumuşacık kısık ses
             const p = a.play();
             if (p && typeof p.catch === 'function') {
-                p.catch(() => {});
+                p.catch(() => { });
             }
             playedAudio = true;
-        } catch (e) {}
+        } catch (e) { }
 
         // Eğer ses dosyası çalınabiliyorsa Web Audio ile ikinci bir ses çalıp gürültü yapma!
         if (playedAudio) return;
@@ -2333,7 +2652,7 @@ startEngine() {
             try {
                 this.sounds.rampDeploy.play();
                 return;
-            } catch(e) {}
+            } catch (e) { }
         }
         try {
             if (this.currentRampAudio) {
@@ -2346,7 +2665,7 @@ startEngine() {
             aud.play().catch(e => {
                 this.fallbackRampDeploy();
             });
-        } catch(e) {
+        } catch (e) {
             this.fallbackRampDeploy();
         }
     }
@@ -2357,7 +2676,7 @@ startEngine() {
             try {
                 this.sounds.rampRetract.play();
                 return;
-            } catch(e) {}
+            } catch (e) { }
         }
         try {
             if (this.currentRampAudio) {
@@ -2370,7 +2689,7 @@ startEngine() {
             aud.play().catch(e => {
                 this.fallbackRampRetract();
             });
-        } catch(e) {
+        } catch (e) {
             this.fallbackRampRetract();
         }
     }
@@ -2457,7 +2776,7 @@ startEngine() {
             aud.currentTime = 2.0;
             aud.volume = 0.85;
             this.currentAccelAudio = aud;
-            aud.play().catch(() => {});
+            aud.play().catch(() => { });
             setTimeout(() => {
                 if (this.currentAccelAudio === aud) {
                     let vol = aud.volume;
@@ -2465,21 +2784,21 @@ startEngine() {
                         vol -= 0.12;
                         if (vol <= 0.05) {
                             clearInterval(fade);
-                            try { aud.pause(); } catch(e) {}
+                            try { aud.pause(); } catch (e) { }
                         } else {
-                            try { aud.volume = vol; } catch(e) {}
+                            try { aud.volume = vol; } catch (e) { }
                         }
                     }, 50);
                 }
             }, duration * 1000);
-        } catch(e) {}
+        } catch (e) { }
     }
 
     playEngineStartPreview(duration = 2.4) {
         try {
             if (this.enginePreviewTimer) clearTimeout(this.enginePreviewTimer);
             if (this.sounds && this.sounds.start) {
-                try { this.sounds.start.play(); } catch(e) {}
+                try { this.sounds.start.play(); } catch (e) { }
             }
             this.enginePreviewTimer = setTimeout(() => {
                 if (this.enginePreviewAudio) {
@@ -2489,7 +2808,7 @@ startEngine() {
                 const aud = new Audio('sounds/freesound_pure_bus_idle.mp3');
                 aud.volume = 0.85;
                 this.enginePreviewAudio = aud;
-                aud.play().catch(() => {});
+                aud.play().catch(() => { });
                 setTimeout(() => {
                     if (this.enginePreviewAudio === aud) {
                         let vol = aud.volume;
@@ -2497,15 +2816,15 @@ startEngine() {
                             vol -= 0.1;
                             if (vol <= 0.05) {
                                 clearInterval(fade);
-                                try { aud.pause(); } catch(e) {}
+                                try { aud.pause(); } catch (e) { }
                             } else {
-                                try { aud.volume = vol; } catch(e) {}
+                                try { aud.volume = vol; } catch (e) { }
                             }
                         }, 60);
                     }
                 }, duration * 1000);
             }, 750);
-        } catch(e) {}
+        } catch (e) { }
     }
 
     playDoorOpenWithAkbil() {
@@ -2524,30 +2843,30 @@ startEngine() {
         try {
             const aud = new Audio('sounds/freesound_road_joint_hit.wav');
             aud.volume = 0.85;
-            aud.play().catch(() => {});
-        } catch(e) {}
+            aud.play().catch(() => { });
+        } catch (e) { }
     }
 
     playTerminalChime() {
         try {
             const aud = new Audio('sounds/freesound_terminal_chime_3tone.mp3');
             aud.volume = 0.85;
-            aud.play().catch(() => {});
-        } catch(e) {}
+            aud.play().catch(() => { });
+        } catch (e) { }
     }
 
     playTachographBeep() {
         try {
             const aud = new Audio('sounds/freesound_tachograph_print.mp3');
             aud.volume = 0.75;
-            aud.play().catch(() => {});
-        } catch(e) {}
+            aud.play().catch(() => { });
+        } catch (e) { }
     }
 
     playCoinSound() {
         try {
             if (this.sounds && this.sounds.select) this.sounds.select.play();
-        } catch(e) {}
+        } catch (e) { }
     }
 
     // --- ŞEHİRLERARASI OTOBÜS PNÖMATİK BAGAJ KAPAKLARI ---
@@ -2555,7 +2874,7 @@ startEngine() {
         this.init();
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
-        
+
         // Ağır pnömatik hava tahliyesi
         const bufferSize = Math.floor(this.ctx.sampleRate * 0.45);
         const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -2572,7 +2891,7 @@ startEngine() {
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.38, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-        
+
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this.environmentMixer || this.ctx.destination);
@@ -2591,7 +2910,7 @@ startEngine() {
             try {
                 this.sounds.zil3lu.play();
                 return;
-            } catch(e) {}
+            } catch (e) { }
         }
 
         if (!this.ctx) return;
@@ -2606,18 +2925,18 @@ startEngine() {
 
         chimeNotes.forEach(note => {
             const t = now + note.timeOffset;
-            
+
             // Temel sinüs dalgası
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
             osc.type = 'sine';
             osc.frequency.setValueAtTime(note.freq, t);
-            
+
             // Gerçek çan vuruş ve sönüm zarfı (akustik gong envelope)
             gain.gain.setValueAtTime(0.0001, t);
             gain.gain.linearRampToValueAtTime(note.gain, t + 0.006);
             gain.gain.exponentialRampToValueAtTime(0.0001, t + note.dur);
-            
+
             osc.connect(gain);
             gain.connect(this.environmentMixer || this.ctx.destination);
             osc.start(t);
@@ -2645,7 +2964,7 @@ startEngine() {
             try {
                 this.sounds.gongTekli.play();
                 return;
-            } catch(e) {}
+            } catch (e) { }
         }
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
@@ -2682,36 +3001,194 @@ startEngine() {
         });
     }
 
-    // --- AKILLI VE GERÇEKÇİ BELEDİYE OTOBÜSÜ ANONS SİSTEMİ (IBIS / TEKULAŞ / İETT STANDARDI) ---
-    playBusAnnouncement(phase, stopName, options = {}) {
-        if (!stopName) return;
-        this.playIBISChime();
-        
-        let anonsText = '';
-        if (phase === 'depart') {
-            if (options.isInitial) {
-                const lineInfo = options.routeName ? (options.routeName + ' ') : '';
-                anonsText = 'Sayın yolcularımız, ' + lineInfo + 'seferimiz başlamıştır. İlk durağımız: ' + stopName + '.';
-            } else if (options.isFinal) {
-                anonsText = 'Sonraki durak: ' + stopName + '. Son duraktır.';
-            } else {
-                anonsText = 'Sonraki durak: ' + stopName + '.';
-            }
-        } else if (phase === 'approach') {
-            anonsText = stopName + ' durağına yaklaşıyorsunuz. İnecek yolcular lütfen hazırlansın.';
-        } else if (phase === 'arrive') {
-            if (options.isFinal) {
-                anonsText = 'Son durağımız: ' + stopName + '. Araçtan ayrılırken lütfen eşyalarınızı kontrol ediniz. TEKULAŞ iyi günler diler.';
-            } else {
-                anonsText = 'Durağımız: ' + stopName + '. Kapılar açılıyor.';
+    // --- HOSTES & DURAK ANONSLARI İÇİN OTOMATİK MOTOR KISMA (DUCKING) + KABİN HOPARLÖR ÖN-YÜKSELTEÇ ---
+    duckForAnnouncement(durationMs = 5600) {
+        this._isDuckedForAnnouncement = true;
+        if (this._duckRestoreTimer) {
+            clearTimeout(this._duckRestoreTimer);
+            this._duckRestoreTimer = null;
+        }
+        const baseVol = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (this.environmentMixer && this.ctx) {
+            try {
+                this.environmentMixer.gain.setTargetAtTime(baseVol * 0.24, this.ctx.currentTime, 0.06);
+            } catch (e) { }
+        }
+        if (this.sounds && this.sounds.passengerMurmur && this.sounds.passengerMurmur.playing()) {
+            try { this.sounds.passengerMurmur.volume(0.03); } catch (e) { }
+        }
+        if (durationMs > 0) {
+            this._duckRestoreTimer = setTimeout(() => {
+                this.unduckAnnouncement();
+            }, durationMs);
+        }
+    }
+
+    unduckAnnouncement() {
+        this._isDuckedForAnnouncement = false;
+        if (this._duckRestoreTimer) {
+            clearTimeout(this._duckRestoreTimer);
+            this._duckRestoreTimer = null;
+        }
+        const baseVol = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (this.environmentMixer && this.ctx) {
+            try {
+                this.environmentMixer.gain.setTargetAtTime(baseVol, this.ctx.currentTime, 0.18);
+            } catch (e) { }
+        }
+        if (this.sounds && this.sounds.passengerMurmur && this.sounds.passengerMurmur.playing()) {
+            this._lastMurmurTargetVol = -1;
+            const passCnt = (typeof Game !== 'undefined' && typeof Game.passengersOnBoard === 'number') ? Game.passengersOnBoard : 0;
+            const moving = Boolean(typeof Game !== 'undefined' && Game.isDriving && Game.speed > 2);
+            if (passCnt >= 3 && moving && !this.isMuted) {
+                const restoredVol = Math.min(0.11, 0.025 + (passCnt / 60) * 0.085) * baseVol;
+                this._lastMurmurTargetVol = restoredVol;
+                try { this.sounds.passengerMurmur.fade(this.sounds.passengerMurmur.volume(), restoredVol, 350); } catch (e) { }
             }
         }
+    }
 
-        if (anonsText) {
-            // 3'lü zil melodisi (Dı - Dı - Dııın) biter bitmez net konuşma başlasın (750 ms)
+    boostSpeechAudioElement(audioEl, boostGain = 1.95) {
+        if (!audioEl) return;
+        audioEl.volume = 1.0;
+        try {
+            this.init();
+            if (!this.ctx) return;
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => { });
+            }
+            if (this.ctx.state !== 'running') {
+                // AudioContext henüz askıdaysa HTML5 sesi sessize düşürmemek için doğrudan tarayıcı çıkışında bırak
+                return;
+            }
+            if (!this._speechBoostBus) {
+                const gain = this.ctx.createGain();
+                gain.gain.value = boostGain;
+                const eq = this.ctx.createBiquadFilter();
+                eq.type = 'peaking';
+                eq.frequency.value = 2600;
+                eq.Q.value = 1.0;
+                eq.gain.value = 3.5;
+                const comp = this.ctx.createDynamicsCompressor();
+                comp.threshold.value = -8;
+                comp.knee.value = 6;
+                comp.ratio.value = 6;
+                comp.attack.value = 0.003;
+                comp.release.value = 0.12;
+                eq.connect(gain);
+                gain.connect(comp);
+                comp.connect(this.ctx.destination);
+                this._speechBoostBus = eq;
+            }
+            const srcNode = this.ctx.createMediaElementSource(audioEl);
+            srcNode.connect(this._speechBoostBus);
+        } catch (e) { }
+    }
+
+    // --- DURAĞA 100 METRE KALA NET KOKPİT "BİP - BİP" UYARI SİNYALİ ---
+    playStopApproachBeep() {
+        this.init();
+        if (!this.ctx) return;
+        const volPref = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volPref <= 0.01) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => { });
+        }
+
+        try {
+            const now = this.ctx.currentTime;
+            const peakGain = Math.min(0.62, 0.48 * Math.max(0.45, volPref));
+            // İki net, tok elektronik kokpit "BİP - BİP" darbesi (arada 85ms net boşluk)
+            const pulses = [
+                { offset: 0.01, hold: 0.098, release: 0.022, gain: peakGain },
+                { offset: 0.215, hold: 0.105, release: 0.025, gain: peakGain * 1.04 }
+            ];
+
+            const toneFilter = this.ctx.createBiquadFilter();
+            toneFilter.type = 'lowpass';
+            toneFilter.frequency.setValueAtTime(2800, now);
+            toneFilter.Q.setValueAtTime(0.7, now);
+            // Motor kısılsa bile "bip-bip" sinyali asla kısılmasın diye doğrudan destination'a bağlanır
+            toneFilter.connect(this.ctx.destination);
+
+            pulses.forEach(p => {
+                const t = now + p.offset;
+                const endHold = t + 0.007 + p.hold;
+                const endAll = endHold + p.release;
+
+                const mainOsc = this.ctx.createOscillator();
+                const mainGain = this.ctx.createGain();
+                mainOsc.type = 'sine';
+                mainOsc.frequency.setValueAtTime(1080, t);
+
+                mainGain.gain.setValueAtTime(0.0001, t);
+                mainGain.gain.linearRampToValueAtTime(p.gain, t + 0.007);
+                mainGain.gain.setValueAtTime(p.gain, endHold);
+                mainGain.gain.linearRampToValueAtTime(0.0001, endAll);
+
+                mainOsc.connect(mainGain);
+                mainGain.connect(toneFilter);
+                mainOsc.start(t);
+                mainOsc.stop(endAll + 0.01);
+
+                // Kokpit ikaz netliği için hafif üçgen dalga gövdesi (tıslama yapmaz, motor sesini yarar)
+                const bodyOsc = this.ctx.createOscillator();
+                const bodyGain = this.ctx.createGain();
+                bodyOsc.type = 'triangle';
+                bodyOsc.frequency.setValueAtTime(1080, t);
+
+                bodyGain.gain.setValueAtTime(0.0001, t);
+                bodyGain.gain.linearRampToValueAtTime(p.gain * 0.24, t + 0.007);
+                bodyGain.gain.setValueAtTime(p.gain * 0.24, endHold);
+                bodyGain.gain.linearRampToValueAtTime(0.0001, endAll);
+
+                bodyOsc.connect(bodyGain);
+                bodyGain.connect(toneFilter);
+                bodyOsc.start(t);
+                bodyOsc.stop(endAll + 0.01);
+            });
+        } catch (e) { }
+    }
+
+    // --- AKILLI VE GERÇEKÇİ BELEDİYE OTOBÜSÜ ANONS SİSTEMİ (SADECE DURAK NAVİGASYONU / HOSTES MP3) ---
+    playBusAnnouncement(phase, stopName, options = {}) {
+        if (!stopName) return;
+        this.duckForAnnouncement(phase === 'approach' ? 4200 : 5500);
+        if (phase === 'approach') {
+            if (!options.skipBeep) {
+                this.playStopApproachBeep();
+            }
+        } else {
+            this.playIBISChime();
+        }
+        if (typeof window.HumanNpcVoices !== "undefined" && typeof window.HumanNpcVoices.notifyBusAnnouncement === "function") {
+            window.HumanNpcVoices.notifyBusAnnouncement(phase === 'approach' ? 4000 : 5000);
+        }
+
+        let navStopText = '';
+        if (phase === 'depart') {
+            navStopText = options.isFinal ? ('Son durak: ' + stopName + '.') : ('Sonraki durak: ' + stopName + '.');
+        } else if (phase === 'approach') {
+            navStopText = stopName + ' durağına 100 metre.';
+        } else if (phase === 'arrive') {
+            navStopText = options.isFinal ? ('Son durak: ' + stopName + '.') : ('Durak: ' + stopName + '.');
+        }
+
+        if (navStopText) {
+            // Yaklaşmada "bip-bip" sinyali biter bitmez (520ms), diğerlerinde 3'lü zil sonrası (700ms) yalnızca durak navigasyonu konuşur
+            const speakDelayMs = (phase === 'approach') ? 520 : 700;
             setTimeout(() => {
-                this.speak(anonsText);
-            }, 750);
+                if (typeof window.HumanNpcVoices !== 'undefined') {
+                    if (phase === 'depart' && options && options.isInitial) {
+                        if (window.HumanNpcVoices.playIbisWelcome()) return;
+                    } else if (phase === 'arrive' && options && options.isFinal) {
+                        if (window.HumanNpcVoices.playIbisFinalStop()) return;
+                    } else if (phase === 'arrive' && stopName) {
+                        if (window.HumanNpcVoices.playStopHubAnnouncement(stopName)) return;
+                    }
+                }
+                this.speakNavigation(navStopText);
+            }, speakDelayMs);
         }
     }
 
@@ -2739,7 +3216,7 @@ startEngine() {
                 osc.stop(t + 0.09);
             }, i * 320);
         }
-        
+
         // 1.2 saniye sonra eşya bulma çanı
         setTimeout(() => {
             this.playIBISChime();
@@ -2752,7 +3229,7 @@ startEngine() {
     }
 
     // --- ŞOFÖR LİYAKAT VE ROZET FANFARI (ZAFER ARPEJİ) ---
-    
+
     // =========================================================================
     // KOKPİT VE AKUSTİK ÇEVRE SİSTEMİ (ATMOSPHERIC ACOUSTIC SUITE)
     // =========================================================================
@@ -2776,7 +3253,7 @@ startEngine() {
         clickGain.connect(ctx.destination);
         clickOsc.start(now);
         clickOsc.stop(now + 0.08);
-        clickOsc.onended = () => { try { clickOsc.disconnect(); clickGain.disconnect(); } catch(e){} };
+        clickOsc.onended = () => { try { clickOsc.disconnect(); clickGain.disconnect(); } catch (e) { } };
 
         // B. Çay doldurma şırıltısı (0.1s - 1.2s arası filtrelenmiş su gürültüsü)
         const bufferSize = Math.floor(ctx.sampleRate * 1.1);
@@ -2806,7 +3283,7 @@ startEngine() {
         pourGain.connect(ctx.destination);
         pourSource.start(now + 0.1);
         pourSource.stop(now + 1.25);
-        pourSource.onended = () => { try { pourSource.disconnect(); pourFilter.disconnect(); pourGain.disconnect(); } catch(e){} };
+        pourSource.onended = () => { try { pourSource.disconnect(); pourFilter.disconnect(); pourGain.disconnect(); } catch (e) { } };
 
         // C. Çay kaşığı çınlaması (iki berrak metalik tıkırtı)
         [1.3, 1.48].forEach(tOffset => {
@@ -2820,7 +3297,7 @@ startEngine() {
             spoonGain.connect(ctx.destination);
             spoonOsc.start(now + tOffset);
             spoonOsc.stop(now + tOffset + 0.12);
-            spoonOsc.onended = () => { try { spoonOsc.disconnect(); spoonGain.disconnect(); } catch(e){} };
+            spoonOsc.onended = () => { try { spoonOsc.disconnect(); spoonGain.disconnect(); } catch (e) { } };
         });
 
         // D. Sıcak yudumlama nefesi (1.7s)
@@ -2837,7 +3314,7 @@ startEngine() {
         sipOsc.start(now + 1.7);
         sipOsc.stop(now + 2.3);
         sipOsc.onended = () => {
-            try { sipOsc.disconnect(); sipGain.disconnect(); } catch(e){}
+            try { sipOsc.disconnect(); sipGain.disconnect(); } catch (e) { }
             if (typeof onComplete === 'function') onComplete();
         };
     }
@@ -2856,7 +3333,7 @@ startEngine() {
             aud.play().catch(e => {
                 console.warn("[Audio] Cam sesi çalınamadı:", e);
             });
-        } catch(e) {
+        } catch (e) {
             console.warn("[Audio] Cam sesi hatası:", e);
         }
     }
@@ -2916,9 +3393,9 @@ startEngine() {
                     if (this.cobblestoneSource) this.cobblestoneSource.disconnect();
                     if (this.cobblestoneFilter) this.cobblestoneFilter.disconnect();
                     if (this.cobblestoneGain) this.cobblestoneGain.disconnect();
-                } catch(e){}
+                } catch (e) { }
             }, 350);
-        } catch(e){}
+        } catch (e) { }
     }
 
     // 4. KÖPRÜ VE ALTGEÇİT YANKISI (REVERB / ECHO LOOP)
@@ -2949,7 +3426,7 @@ startEngine() {
         thudGain.connect(ctx.destination);
         thudOsc.start(now);
         thudOsc.stop(now + 0.25);
-        thudOsc.onended = () => { try { thudOsc.disconnect(); thudGain.disconnect(); } catch(e){} };
+        thudOsc.onended = () => { try { thudOsc.disconnect(); thudGain.disconnect(); } catch (e) { } };
 
         // B. Havalı körük süspansiyon tıslaması ("pıss")
         const bufferSize = Math.floor(ctx.sampleRate * 0.28);
@@ -2975,7 +3452,7 @@ startEngine() {
         hissGain.connect(ctx.destination);
         hissSource.start(now + 0.04);
         hissSource.stop(now + 0.3);
-        hissSource.onended = () => { try { hissSource.disconnect(); hissFilter.disconnect(); hissGain.disconnect(); } catch(e){} };
+        hissSource.onended = () => { try { hissSource.disconnect(); hissFilter.disconnect(); hissGain.disconnect(); } catch (e) { } };
     }
 
     // 6. KARŞIDAN GEÇEN MESLEKTAŞ OTOBÜS VE SELAMLAŞMA KORNASI
@@ -3007,7 +3484,7 @@ startEngine() {
         panner.connect(ctx.destination);
         passOsc.start(now);
         passOsc.stop(now + 1.8);
-        passOsc.onended = () => { try { passOsc.disconnect(); passGain.disconnect(); panner.disconnect(); } catch(e){} };
+        passOsc.onended = () => { try { passOsc.disconnect(); passGain.disconnect(); panner.disconnect(); } catch (e) { } };
 
         // B. İki dostça kısa korna ("düt-düt") (0.5s ve 0.75s)
         [0.45, 0.72].forEach(offset => {
@@ -3035,7 +3512,7 @@ startEngine() {
             hornOsc1.stop(now + offset + 0.13);
             hornOsc2.stop(now + offset + 0.13);
 
-            hornOsc1.onended = () => { try { hornOsc1.disconnect(); hornOsc2.disconnect(); hGain.disconnect(); hPanner.disconnect(); } catch(e){} };
+            hornOsc1.onended = () => { try { hornOsc1.disconnect(); hornOsc2.disconnect(); hGain.disconnect(); hPanner.disconnect(); } catch (e) { } };
         });
 
         // 4 saniyelik selamlaşma penceresini başlat
@@ -3073,7 +3550,7 @@ startEngine() {
         gain.connect(ctx.destination);
         source.start(now);
         source.stop(now + 0.38);
-        source.onended = () => { try { source.disconnect(); filter.disconnect(); gain.disconnect(); } catch(e){} };
+        source.onended = () => { try { source.disconnect(); filter.disconnect(); gain.disconnect(); } catch (e) { } };
     }
 
     playBadgeFanfare() {
@@ -3087,14 +3564,14 @@ startEngine() {
             const gain = this.ctx.createGain();
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(freq, t);
-            
+
             const isLast = (idx === notes.length - 1);
             const dur = isLast ? 0.75 : 0.22;
-            
+
             gain.gain.setValueAtTime(0.001, t);
             gain.gain.linearRampToValueAtTime(0.42, t + 0.02);
             gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-            
+
             osc.connect(gain);
             gain.connect(this.ctx.destination);
             osc.start(t);
@@ -3103,10 +3580,18 @@ startEngine() {
     }
 
     // --- PNÖMATİK (HAVALI FREN) SESLERİ ---
-    
+
     playBrakeRelease() {
+        if (this.isMuted) return;
+        const nowMs = Date.now();
+        if (this._lastAirBrakeMs && (nowMs - this._lastAirBrakeMs < 420)) return;
+        this._lastAirBrakeMs = nowMs;
         if (this.sounds && this.sounds.airBrake) {
-            try { this.sounds.airBrake.play(); return; } catch(e){}
+            try {
+                if (this.sounds.airBrake.playing()) this.sounds.airBrake.stop();
+                this.sounds.airBrake.play();
+                return;
+            } catch (e) { }
         }
         this.init();
         const bufferSize = this.ctx.sampleRate * 0.5; // 0.5 saniye
@@ -3115,49 +3600,49 @@ startEngine() {
         for (let i = 0; i < bufferSize; i++) {
             output[i] = Math.random() * 2 - 1;
         }
-        
+
         const whiteNoise = this.ctx.createBufferSource();
         whiteNoise.buffer = buffer;
-        
+
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'highpass';
         filter.frequency.value = 2000;
-        
+
         const gainNode = this.ctx.createGain();
         gainNode.gain.setValueAtTime(1.5, this.ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
-        
+
         whiteNoise.connect(filter);
         filter.connect(gainNode);
         gainNode.connect(this.environmentMixer);
-        
+
         whiteNoise.start(0);
     }
 
     startLowAirAlarm() {
         this.init();
         if (this.lowAirOsc) return; // Zaten çalışıyorsa tekrar başlatma
-        
+
         this.lowAirOsc = this.ctx.createOscillator();
         this.lowAirOsc.type = 'square';
         this.lowAirOsc.frequency.value = 800; // Rahatsız edici tiz frekans
-        
+
         // Buzzer efekti (kesik kesik değil, sürekli ama modüle edilmiş)
         const lfo = this.ctx.createOscillator();
         lfo.type = 'sine';
         lfo.frequency.value = 10; // Hızlı titreme
-        
+
         const lfoGain = this.ctx.createGain();
         lfoGain.gain.value = 50;
         lfo.connect(lfoGain);
         lfoGain.connect(this.lowAirOsc.frequency);
-        
+
         this.lowAirGain = this.ctx.createGain();
         this.lowAirGain.gain.value = 0.5;
-        
+
         this.lowAirOsc.connect(this.lowAirGain);
         this.lowAirGain.connect(this.ctx.destination); // Mixere girmesin, direk duyulsun
-        
+
         lfo.start();
         this.lowAirOsc.start();
         this.lowAirLfo = lfo;
@@ -3165,11 +3650,11 @@ startEngine() {
 
     stopLowAirAlarm() {
         if (this.lowAirOsc) {
-            try { this.lowAirOsc.stop(); } catch(e){}
+            try { this.lowAirOsc.stop(); } catch (e) { }
             this.lowAirOsc = null;
         }
         if (this.lowAirLfo) {
-            try { this.lowAirLfo.stop(); } catch(e){}
+            try { this.lowAirLfo.stop(); } catch (e) { }
             this.lowAirLfo = null;
         }
         if (this.lowAirGain) {
@@ -3184,7 +3669,7 @@ startEngine() {
             try {
                 const id = this.sounds.airDryerPurge.play();
                 this.sounds.airDryerPurge.volume(0.75, id);
-            } catch (e) {}
+            } catch (e) { }
         }
     }
 
@@ -3193,43 +3678,57 @@ startEngine() {
         // Sert mekanik kapanma sesi ve yüksek tıslama
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        
+
         osc.type = 'square';
         osc.frequency.setValueAtTime(100, this.ctx.currentTime);
         osc.frequency.exponentialRampToValueAtTime(20, this.ctx.currentTime + 0.2);
-        
+
         gain.gain.setValueAtTime(1.0, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
-        
+
         osc.connect(gain);
         gain.connect(this.environmentMixer);
         osc.start(0);
         osc.stop(this.ctx.currentTime + 0.3);
-        
+
         this.playBrakeRelease(); // İmdat kitlenirken hava tahliyesi olur
     }
 
     playNPCHorn(pan = 0) {
+        if (this.isMuted) return;
+        const gVol = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (gVol <= 0.01) return;
         if (this.sounds && this.sounds.npcHorn) {
             const id = this.sounds.npcHorn.play();
+            this.sounds.npcHorn.volume(Math.min(1.0, 0.80 * gVol), id);
             if (typeof this.sounds.npcHorn.stereo === 'function') {
-                this.sounds.npcHorn.stereo(pan, id);
+                this.sounds.npcHorn.stereo(Math.max(-1, Math.min(1, pan)), id);
             }
         }
     }
 
     playAirBrake() {
+        if (this.isMuted) return;
+        const nowMs = Date.now();
+        if (this._lastAirBrakeMs && (nowMs - this._lastAirBrakeMs < 420)) return;
+        this._lastAirBrakeMs = nowMs;
         if (this.sounds && this.sounds.airBrake) {
-            try { this.sounds.airBrake.play(); } catch(e){}
+            try {
+                if (this.sounds.airBrake.playing()) this.sounds.airBrake.stop();
+                this.sounds.airBrake.play();
+            } catch (e) { }
         }
     }
 
     playHorn() {
+        if (this.isMuted) return;
         // Eğer seçili otobüs havalı korna kullanıyorsa (Travego, Tourismo, Setra, MAN, vb.)
         const currentBus = (typeof BusFleet !== 'undefined') ? BusFleet.getSelectedBus() : null;
         if (currentBus && currentBus.soundProfile && currentBus.soundProfile.hornSound === 'air') {
             if (this.sounds && this.sounds.airHorn) {
-                this.sounds.airHorn.play();
+                if (!this.sounds.airHorn.playing()) {
+                    this.sounds.airHorn.play();
+                }
                 return;
             }
         }
@@ -3248,7 +3747,7 @@ startEngine() {
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'lowpass';
         // Cam açıksa 22050Hz (tamamen normal net ses), kapalıysa 600Hz (boğuk)
-        filter.frequency.value = this.isWindowOpen ? 22050 : 600; 
+        filter.frequency.value = this.isWindowOpen ? 22050 : 600;
         filter.Q.value = 0; // Rezonansı (çınlamayı) tamamen sıfırladık
         this.hornFilter = filter;
 
@@ -3273,7 +3772,7 @@ startEngine() {
                 try {
                     src.stop();
                     src.disconnect();
-                } catch (e) {}
+                } catch (e) { }
             }, 500);
             this.hornSource = null;
             this.hornGain = null;
@@ -3284,19 +3783,19 @@ startEngine() {
     playStreetAmbience() {
         if (!this.streetBuffer) return;
         this.init();
-        
+
         const source = this.ctx.createBufferSource();
         source.buffer = this.streetBuffer;
-        
+
         // Kanal Ayırıcı ve Birleştirici oluştur (2 kanal)
         const splitter = this.ctx.createChannelSplitter(2);
         const merger = this.ctx.createChannelMerger(2);
-        
+
         source.connect(splitter);
-        
+
         // %50 ihtimalle kanalları yer değiştir
         const swapChannels = Math.random() > 0.5;
-        
+
         if (swapChannels) {
             // Sol kanalı (0) sağa (1), Sağ kanalı (1) sola (0) bağla
             splitter.connect(merger, 0, 1);
@@ -3306,46 +3805,52 @@ startEngine() {
             splitter.connect(merger, 0, 0);
             splitter.connect(merger, 1, 1);
         }
-        
+
         const gain = this.ctx.createGain();
         gain.gain.value = 0.5; // Ses şiddeti
-        
+
         merger.connect(gain);
         gain.connect(this.environmentMixer); // Ortam mikserine bağla
-        
+
         source.start(0);
     }
 
     playNPCSound(initialPan = 0) {
         if (typeof NPC_SOUNDS === 'undefined' || NPC_SOUNDS.length === 0) return null;
-        
+
         try {
             const filename = NPC_SOUNDS[Math.floor(Math.random() * NPC_SOUNDS.length)];
-            
+            const safePan = Math.max(-1, Math.min(1, Number(initialPan) || 0));
+
             const howlObj = new Howl({
                 src: [`sounds/npc/${filename}`],
-                stereo: initialPan,
+                stereo: safePan,
                 loop: true, // Araç yaklaşıp uzaklaşırken sesin zamansız kesilmesini önler
                 volume: 0.0, // Başlangıçta sessiz (uzakta)
                 html5: false // Web Audio API StereoPanner kullansın
             });
-            
+
             const soundId = howlObj.play();
-            howlObj.stereo(initialPan, soundId);
-            
+            howlObj.stereo(safePan, soundId);
+            let stopped = false;
+
             return {
                 howlObj: howlObj,
                 soundId: soundId,
+                isStopped: () => stopped,
                 stop: () => {
+                    if (stopped) return;
+                    stopped = true;
                     try {
-                        howlObj.fade(howlObj.volume(soundId), 0, 350, soundId);
+                        const curVol = Math.max(0, Math.min(1, Number(howlObj.volume(soundId)) || 0));
+                        howlObj.fade(curVol, 0, 320, soundId);
                         setTimeout(() => {
                             try {
                                 howlObj.stop(soundId);
                                 howlObj.unload();
-                            } catch (e) {}
-                        }, 400);
-                    } catch (e) {}
+                            } catch (e) { }
+                        }, 360);
+                    } catch (e) { }
                 }
             };
         } catch (e) {
@@ -3355,30 +3860,77 @@ startEngine() {
     }
 
     playTurnTick(pan = 0) {
-        if (!this.sounds || !this.sounds.turnTick) return;
+        // 9 saniyelik freesound_turn_signal.mp3 şalter kaydının üst üste binip "tık tık tık" yapması tamamen iptal edildi!
+        // Viraj içinde yalnızca seyrek (en az 800ms arayla), yumuşak ve rahatsız etmeyen 35ms stereofonik yön nabzı verir.
+        if (this.isMuted) return;
+        const nowMs = Date.now();
+        if (this._lastTurnPulseMs && (nowMs - this._lastTurnPulseMs < 800)) return;
+        this._lastTurnPulseMs = nowMs;
+
         try {
-            const id = this.sounds.turnTick.play();
-            if (typeof this.sounds.turnTick.stereo === 'function' && typeof pan === 'number' && pan !== 0) {
-                this.sounds.turnTick.stereo(Math.max(-1, Math.min(1, pan)), id);
+            if (this.sounds && this.sounds.turnTick && this.sounds.turnTick.playing()) {
+                this.sounds.turnTick.stop();
             }
-        } catch(e) {}
+            this.init();
+            if (!this.ctx) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(pan >= 0 ? 460 : 390, t);
+
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(0.065, t + 0.010);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+
+            if (panner) {
+                panner.pan.setValueAtTime(Math.max(-1, Math.min(1, Number(pan) || 0)), t);
+                osc.connect(gain);
+                gain.connect(panner);
+                panner.connect(this.ctx.destination);
+            } else {
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+            }
+
+            osc.onended = () => {
+                try {
+                    osc.disconnect();
+                    gain.disconnect();
+                    if (panner) panner.disconnect();
+                } catch (e) { }
+            };
+
+            osc.start(t);
+            osc.stop(t + 0.05);
+        } catch (e) { }
+    }
+
+    stopTurnTick() {
+        try {
+            if (this.sounds && this.sounds.turnTick && this.sounds.turnTick.playing()) {
+                this.sounds.turnTick.stop();
+            }
+        } catch (e) { }
     }
 
     // --- RESMÎ TEKİRDAĞ KART / KENTKART VALİDATÖR SESLERİ ---
     playValidatorSound(type = 'tam') {
         this.init();
         if (type === 'tam' && this.sounds && this.sounds.akbilTam) {
-            try { this.sounds.akbilTam.play(); return; } catch(e){}
+            try { this.sounds.akbilTam.play(); return; } catch (e) { }
         } else if (type === 'ogrenci' && this.sounds && this.sounds.akbilOgrenci) {
-            try { this.sounds.akbilOgrenci.play(); return; } catch(e){}
+            try { this.sounds.akbilOgrenci.play(); return; } catch (e) { }
         } else if (type === 'aylik' && this.sounds && this.sounds.akbilAylik) {
-            try { this.sounds.akbilAylik.play(); return; } catch(e){}
+            try { this.sounds.akbilAylik.play(); return; } catch (e) { }
         } else if (type === 'aktarma' && this.sounds && this.sounds.akbilAktarma) {
-            try { this.sounds.akbilAktarma.play(); return; } catch(e){}
+            try { this.sounds.akbilAktarma.play(); return; } catch (e) { }
         } else if ((type === 'yasli' || type === 'serbest' || type === 'ucretsiz') && this.sounds && (this.sounds.akbilUcretsiz || this.sounds.busValidator)) {
-            try { (this.sounds.akbilUcretsiz || this.sounds.busValidator).play(); return; } catch(e){}
+            try { (this.sounds.akbilUcretsiz || this.sounds.busValidator).play(); return; } catch (e) { }
         } else if ((type === 'yetersiz' || type === 'ret' || type === 'hata') && this.sounds && this.sounds.akbilHata) {
-            try { this.sounds.akbilHata.play(); return; } catch(e){}
+            try { this.sounds.akbilHata.play(); return; } catch (e) { }
         }
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
@@ -3392,11 +3944,11 @@ startEngine() {
                 const gain = this.ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(1250, startTime);
-                
+
                 gain.gain.setValueAtTime(0.001, startTime);
                 gain.gain.linearRampToValueAtTime(0.45, startTime + 0.006);
                 gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.065);
-                
+
                 osc.connect(gain);
                 gain.connect(outDest);
                 osc.start(startTime);
@@ -3413,11 +3965,11 @@ startEngine() {
                 const gain = this.ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(t.freq, t.start);
-                
+
                 gain.gain.setValueAtTime(0.001, t.start);
                 gain.gain.linearRampToValueAtTime(0.45, t.start + 0.008);
                 gain.gain.exponentialRampToValueAtTime(0.001, t.start + t.dur);
-                
+
                 osc.connect(gain);
                 gain.connect(outDest);
                 osc.start(t.start);
@@ -3434,11 +3986,11 @@ startEngine() {
                 osc.frequency.setValueAtTime(280, startTime);
                 filter.type = 'lowpass';
                 filter.frequency.setValueAtTime(650, startTime);
-                
+
                 gain.gain.setValueAtTime(0.001, startTime);
                 gain.gain.linearRampToValueAtTime(0.35, startTime + 0.008);
                 gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
-                
+
                 osc.connect(filter);
                 filter.connect(gain);
                 gain.connect(outDest);
@@ -3451,11 +4003,11 @@ startEngine() {
             const gain = this.ctx.createGain();
             osc.type = 'sine';
             osc.frequency.setValueAtTime(1050, now);
-            
+
             gain.gain.setValueAtTime(0.001, now);
             gain.gain.linearRampToValueAtTime(0.45, now + 0.006);
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-            
+
             osc.connect(gain);
             gain.connect(outDest);
             osc.start(now);
@@ -3463,10 +4015,10 @@ startEngine() {
         }
     }
 
-    
+
     playAkbilTam() {
         if (this.sounds && this.sounds.akbilTam) {
-            try { this.sounds.akbilTam.play(); } catch(e){}
+            try { this.sounds.akbilTam.play(); } catch (e) { }
         } else {
             this.playValidatorSound('tam');
         }
@@ -3474,7 +4026,7 @@ startEngine() {
 
     playAkbilOgrenci() {
         if (this.sounds && this.sounds.akbilOgrenci) {
-            try { this.sounds.akbilOgrenci.play(); } catch(e){}
+            try { this.sounds.akbilOgrenci.play(); } catch (e) { }
         } else {
             this.playValidatorSound('ogrenci');
         }
@@ -3482,7 +4034,7 @@ startEngine() {
 
     playAkbilAylik() {
         if (this.sounds && this.sounds.akbilAylik) {
-            try { this.sounds.akbilAylik.play(); } catch(e){}
+            try { this.sounds.akbilAylik.play(); } catch (e) { }
         } else {
             this.playValidatorSound('aylik');
         }
@@ -3490,7 +4042,7 @@ startEngine() {
 
     playAkbilAktarma() {
         if (this.sounds && this.sounds.akbilAktarma) {
-            try { this.sounds.akbilAktarma.play(); } catch(e){}
+            try { this.sounds.akbilAktarma.play(); } catch (e) { }
         } else {
             this.playValidatorSound('aktarma');
         }
@@ -3498,7 +4050,7 @@ startEngine() {
 
     playAkbilUcretsiz() {
         if (this.sounds && this.sounds.akbilUcretsiz) {
-            try { this.sounds.akbilUcretsiz.play(); } catch(e){}
+            try { this.sounds.akbilUcretsiz.play(); } catch (e) { }
         } else {
             this.playValidatorSound('ucretsiz');
         }
@@ -3506,7 +4058,7 @@ startEngine() {
 
     playAkbilHata() {
         if (this.sounds && this.sounds.akbilHata) {
-            try { this.sounds.akbilHata.play(); } catch(e){}
+            try { this.sounds.akbilHata.play(); } catch (e) { }
         } else {
             this.playValidatorSound('yetersiz');
         }
@@ -3514,9 +4066,9 @@ startEngine() {
 
     playBusValidator() {
         if (this.sounds && this.sounds.akbilUcretsiz) {
-            try { this.sounds.akbilUcretsiz.play(); } catch(e){}
+            try { this.sounds.akbilUcretsiz.play(); } catch (e) { }
         } else if (this.sounds && this.sounds.busValidator) {
-            try { this.sounds.busValidator.play(); } catch(e){}
+            try { this.sounds.busValidator.play(); } catch (e) { }
         } else {
             this.playValidatorSound('ucretsiz');
         }
@@ -3563,8 +4115,10 @@ startEngine() {
 
             const utter = new SpeechSynthesisUtterance(cleanText);
             utter.lang = 'tr-TR';
+            utter.volume = 1.0;
             utter.rate = 1.0;
             utter.pitch = 1.0;
+            this.duckForAnnouncement(Math.min(12000, Math.max(3200, cleanText.length * 85)));
 
             const voices = window.speechSynthesis.getVoices();
             if (voices && voices.length > 0) {
@@ -3578,6 +4132,7 @@ startEngine() {
             const finish = () => {
                 if (ended) return;
                 ended = true;
+                this.unduckAnnouncement();
                 if (this.activeUtterance === utter) this.activeUtterance = null;
                 if (typeof onEndCallback === 'function') onEndCallback();
             };
@@ -3594,22 +4149,48 @@ startEngine() {
         }
     }
 
+    // KULLANICI KURALI:
+    // Google sesi (Google Cloud TTS / speechSynthesis) YALNIZCA yol navigasyonuna (speakNavigation) karışır!
+    // Menüleri, araç tuşlarını, uyarıları ve durum bildirimlerini zaten ekran okuyucu (NVDA) okur;
+    // iki sesin üst üste binip kafa karıştırmaması için speak() sadece NVDA live-region günceller.
     async speak(text, onEndCallback = null) {
+        if (!text) {
+            if (typeof onEndCallback === 'function') {
+                try { onEndCallback(); } catch (e) { }
+            }
+            return;
+        }
+        this.updateNvdaLiveRegion(text);
+        if (typeof onEndCallback === 'function') {
+            setTimeout(() => {
+                try { onEndCallback(); } catch (e) { }
+            }, 60);
+        }
+    }
+
+    async speakSequence(textArray) {
+        if (!textArray || textArray.length === 0) return;
+        this.updateNvdaLiveRegion(textArray.join(" "));
+    }
+
+    // SADECE YOL NAVİGASYONU İÇİN GOOGLE SESİ (NVDA live-region'ı tetiklemez, çift ses yapmaz!)
+    async speakNavigation(text, onEndCallback = null) {
         if (!text) {
             if (typeof onEndCallback === 'function') onEndCallback();
             return;
         }
-        
-        // Ekran okuyucu (NVDA) erişilebilirliği için live region'ı her zaman güncelle
-        this.updateNvdaLiveRegion(text);
 
-        // KULLANICI KURALI:
-        // Sadece otobüsün içindeyken (sürüş veya durak) Google Cloud TTS ve sesli sentezleyici konuşsun.
-        // Ana menüde ve menülerde Google altyapısı ya da herhangi bir sentezleyici KONUŞMASIN.
-        if (!this.isInBusCabin()) {
+        // Sadece aktif sürüş/durak ekranındayken ve üstte herhangi bir modal pencere açık değilken konuşur
+        if (!this.isInBusCabin() || this.isAnyModalOverlayOpen()) {
             if (typeof onEndCallback === 'function') {
-                try { onEndCallback(); } catch(e){}
+                try { onEndCallback(); } catch (e) { }
             }
+            return;
+        }
+
+        const cleanNavText = this.cleanSpeechText(text);
+        if (!cleanNavText) {
+            if (typeof onEndCallback === 'function') onEndCallback();
             return;
         }
 
@@ -3617,12 +4198,12 @@ startEngine() {
         const currentSeqId = this.sequenceId;
 
         if (this.currentSequenceAudio) {
-            try { this.currentSequenceAudio.pause(); } catch(e){}
+            try { this.currentSequenceAudio.pause(); } catch (e) { }
             this.currentSequenceAudio = null;
         }
 
         if (this.currentTTSAudio) {
-            try { this.currentTTSAudio.pause(); } catch(e){}
+            try { this.currentTTSAudio.pause(); } catch (e) { }
             this.currentTTSAudio = null;
         }
 
@@ -3631,37 +4212,41 @@ startEngine() {
             window.speechSynthesis.resume();
         }
 
-        // Önbellekte varsa çal
-        const cacheKey = "tts_ai_leda_" + text;
+        // Önbellekte varsa çal (RAM + IndexedDB; localStorage kotasını asla doldurmaz)
+        const cacheKey = "tts_ai_leda_" + cleanNavText;
         try {
-            const cachedAudio = localStorage.getItem(cacheKey);
+            const cachedAudio = await this.getTtsCachedAudio(cacheKey);
+            if (this.sequenceId !== currentSeqId) return;
             if (cachedAudio) {
-                if (this.sequenceId !== currentSeqId) return;
                 const ttsAudio = new Audio("data:audio/mp3;base64," + cachedAudio);
+                this.boostSpeechAudioElement(ttsAudio, 1.95);
+                this.duckForAnnouncement(Math.min(9000, Math.max(2500, cleanNavText.length * 75)));
                 this.currentTTSAudio = ttsAudio;
-                if (typeof onEndCallback === 'function') {
-                    ttsAudio.onended = () => onEndCallback();
-                }
+                ttsAudio.onended = () => {
+                    this.unduckAnnouncement();
+                    if (typeof onEndCallback === 'function') onEndCallback();
+                };
                 ttsAudio.play().catch(e => {
+                    this.unduckAnnouncement();
                     if (typeof onEndCallback === 'function') onEndCallback();
                 });
                 return;
             }
-        } catch (e) {}
+        } catch (e) { }
 
-        // Google Cloud TTS denemesi (Otobüs içinde en yüksek kalitede anonslar)
+        // Google Cloud TTS (Yalnızca yol navigasyonu için)
         if (!this.googleTtsDisabled || (this.googleTtsDisabledUntil && Date.now() > this.googleTtsDisabledUntil)) {
             try {
                 const apiKey = "AIzaSyAMgbeG7kuhowlmPKh2nsgm_vYzL6lpgHs";
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 1800);
+                const timeoutId = setTimeout(() => controller.abort(), 1600);
 
                 const response = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${apiKey}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     signal: controller.signal,
                     body: JSON.stringify({
-                        input: { text: text },
+                        input: { text: cleanNavText },
                         voice: { languageCode: "tr-TR", name: "tr-TR-Chirp3-HD-Leda" },
                         audioConfig: { audioEncoding: "MP3" }
                     })
@@ -3671,13 +4256,17 @@ startEngine() {
                 if (response.ok) {
                     const data = await response.json();
                     if (this.sequenceId !== currentSeqId) return;
-                    try { localStorage.setItem(cacheKey, data.audioContent); } catch (e) {}
+                    this.saveTtsCachedAudio(cacheKey, data.audioContent, cleanNavText);
                     const ttsAudio = new Audio("data:audio/mp3;base64," + data.audioContent);
+                    this.boostSpeechAudioElement(ttsAudio, 1.95);
+                    this.duckForAnnouncement(Math.min(9000, Math.max(2500, cleanNavText.length * 75)));
                     this.currentTTSAudio = ttsAudio;
-                    if (typeof onEndCallback === 'function') {
-                        ttsAudio.onended = () => onEndCallback();
-                    }
+                    ttsAudio.onended = () => {
+                        this.unduckAnnouncement();
+                        if (typeof onEndCallback === 'function') onEndCallback();
+                    };
                     ttsAudio.play().catch(e => {
+                        this.unduckAnnouncement();
                         if (typeof onEndCallback === 'function') onEndCallback();
                     });
                     this.googleTtsDisabled = false;
@@ -3690,94 +4279,36 @@ startEngine() {
             }
         }
 
-        // Yerel tarayıcı sesiyle anons yap (Otobüs içinde sıfır gecikmeli yedek)
+        // Yerel tarayıcı sesiyle sıfır gecikmeli yedek navigasyon
         if (this.sequenceId !== currentSeqId) return;
-        this.speakBrowserVoice(text, onEndCallback);
-    }
-
-    async speakSequence(textArray) {
-        if (!textArray || textArray.length === 0) return;
-
-        this.updateNvdaLiveRegion(textArray.join(" "));
-
-        // KULLANICI KURALI: Ana menüde ve menülerde sesli sentezleyici konuşmasın
-        if (!this.isInBusCabin()) {
-            return;
-        }
-
-        this.sequenceId = (this.sequenceId || 0) + 1;
-        const currentSeqId = this.sequenceId;
-
-        if (this.currentSequenceAudio) {
-            try { this.currentSequenceAudio.pause(); } catch(e){}
-            this.currentSequenceAudio = null;
-        }
-        if (this.currentTTSAudio) {
-            try { this.currentTTSAudio.pause(); } catch(e){}
-            this.currentTTSAudio = null;
-        }
-        if (window.speechSynthesis) {
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.resume();
-        }
-
-        let index = 0;
-        const playNext = () => {
-            if (this.sequenceId !== currentSeqId) return;
-            if (index >= textArray.length) return;
-
-            const text = textArray[index];
-            index++;
-
-            const cacheKey = "tts_ai_leda_" + text;
-            let cachedAudio = null;
-            try { cachedAudio = localStorage.getItem(cacheKey); } catch (e) {}
-
-            if (cachedAudio) {
-                const aud = new Audio("data:audio/mp3;base64," + cachedAudio);
-                this.currentSequenceAudio = aud;
-                aud.onended = () => {
-                    if (this.sequenceId !== currentSeqId) return;
-                    setTimeout(playNext, 120);
-                };
-                aud.play().catch(e => {
-                    this.speakBrowserVoice(text, () => {
-                        if (this.sequenceId === currentSeqId) setTimeout(playNext, 120);
-                    });
-                });
-            } else {
-                this.speakBrowserVoice(text, () => {
-                    if (this.sequenceId === currentSeqId) setTimeout(playNext, 120);
-                });
-            }
-        };
-
-        playNext();
+        this.speakBrowserVoice(cleanNavText, onEndCallback);
     }
 
     placeAmbientSources(routeData, licenseLevel) {
         this.init();
-        
+
         // Önceki kaynakları temizle
         if (this.ambientSources) {
             this.ambientSources.forEach(src => {
-                if (src.osc) { try { src.osc.stop(); } catch(e){} }
+                if (src.osc) { try { src.osc.stop(); } catch (e) { } }
                 if (src.gain) src.gain.disconnect();
                 if (src.panner) src.panner.disconnect();
             });
         }
         this.ambientSources = [];
-        
+
         let currentZ = 0;
-        
+        if (!routeData || !Array.isArray(routeData.stops)) return;
+
         for (let i = 0; i < routeData.stops.length; i++) {
             const stop = routeData.stops[i];
-            
+            if (!stop) continue;
+
             let stopNameLower = (stop.name || "").toLowerCase();
             let terrainType = "asfalt";
-            
-            if (stopNameLower.includes("malkara") || stopNameLower.includes("çorlu") || 
-                stopNameLower.includes("çerkezköy") || stopNameLower.includes("ergene") || 
+
+            if (stopNameLower.includes("malkara") || stopNameLower.includes("çorlu") ||
+                stopNameLower.includes("çerkezköy") || stopNameLower.includes("ergene") ||
                 stopNameLower.includes("kınalı") || stopNameLower.includes("otoyol")) {
                 if (licenseLevel >= 5) terrainType = "otoyol";
             } else if (typeof sehirRotalari !== 'undefined' && sehirRotalari[Game.currentCity] && sehirRotalari[Game.currentCity].terrain) {
@@ -3789,8 +4320,9 @@ startEngine() {
                 let xPos = (Math.random() > 0.5 ? 1 : -1) * (50 + Math.random() * 50); // 50 ile 100 birim sağ/sol
                 this.createPannerSource(terrainType, currentZ, xPos);
             }
-            
-            currentZ += (stop.gercekMesafeSonraki * 1000);
+
+            const legKm = (typeof stop.gercekMesafeSonraki === 'number' && !isNaN(stop.gercekMesafeSonraki) && stop.gercekMesafeSonraki > 0) ? stop.gercekMesafeSonraki : 0.9;
+            currentZ += (legKm * 1000);
         }
     }
 
@@ -3804,13 +4336,13 @@ startEngine() {
         panner.positionX.value = xPos;
         panner.positionY.value = 0;
         panner.positionZ.value = zPos;
-        
+
         const gainNode = this.ctx.createGain();
         gainNode.connect(panner);
         panner.connect(this.environmentMixer);
-        
+
         let osc;
-        
+
         if (terrainType === "toprak" || terrainType === "otoyol") {
             const bufferSize = this.ctx.sampleRate * 2;
             const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -3821,7 +4353,7 @@ startEngine() {
             osc = this.ctx.createBufferSource();
             osc.buffer = buffer;
             osc.loop = true;
-            
+
             const filter = this.ctx.createBiquadFilter();
             if (terrainType === "toprak") {
                 filter.type = 'lowpass';
@@ -3833,7 +4365,7 @@ startEngine() {
                 filter.Q.value = 1.0;
                 gainNode.gain.value = 0; // Hıza bağlı artacak
             }
-            
+
             osc.connect(filter);
             filter.connect(gainNode);
             osc.start(0);
@@ -3848,25 +4380,25 @@ startEngine() {
             osc = this.ctx.createBufferSource();
             osc.buffer = buffer;
             osc.loop = true;
-            
+
             const filter = this.ctx.createBiquadFilter();
             filter.type = 'bandpass';
-            filter.frequency.value = 300; 
-            
+            filter.frequency.value = 300;
+
             const lfo = this.ctx.createOscillator();
-            lfo.frequency.value = 0.15; 
+            lfo.frequency.value = 0.15;
             const lfoGain = this.ctx.createGain();
             lfoGain.gain.value = 800;
             lfo.connect(lfoGain);
             lfoGain.connect(filter.frequency);
             lfo.start();
-            
+
             osc.connect(filter);
             filter.connect(gainNode);
             osc.start(0);
             gainNode.gain.value = 1.0; // Sahil sesi hep açık, PannerNode mesafeye göre kısacak
         }
-        
+
         this.ambientSources.push({
             type: terrainType,
             osc: osc,
@@ -3879,14 +4411,14 @@ startEngine() {
 
     updateListenerPosition(zPos, speed, steeringAngle = 0) {
         if (!this.ctx) return;
-        
+
         if (this.ctx.listener.positionZ) {
             this.ctx.listener.positionZ.value = zPos;
-            
+
             // Direksiyon açısına (yaw) göre kafa yönünü (Orientation) güncelle
             // steeringAngle -30 (Sol) ile +30 (Sağ) arasında. Radyana çeviriyoruz.
             const yaw = steeringAngle * (Math.PI / 180);
-            
+
             this.ctx.listener.forwardX.value = Math.sin(yaw);
             this.ctx.listener.forwardZ.value = Math.cos(yaw);
         } else if (this.ctx.listener.setPosition) {
@@ -3894,7 +4426,7 @@ startEngine() {
             const yaw = steeringAngle * (Math.PI / 180);
             this.ctx.listener.setOrientation(Math.sin(yaw), 0, Math.cos(yaw), 0, 1, 0);
         }
-        
+
         // Hıza bağlı sesleri güncelle (Sadece yakındaki kaynakları güncellesek yeter, ama hepsi de olur)
         if (this.ambientSources) {
             this.ambientSources.forEach(src => {
@@ -3924,34 +4456,34 @@ startEngine() {
 
     playIntersectionTraffic() {
         this.init();
-        
+
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         const panner = this.ctx.createStereoPanner();
-        
+
         osc.connect(gain);
         gain.connect(panner);
         panner.connect(this.environmentMixer);
-        
+
         osc.type = 'triangle';
         const now = this.ctx.currentTime;
-        
+
         osc.frequency.setValueAtTime(150, now);
         osc.frequency.exponentialRampToValueAtTime(70, now + 2);
-        
+
         let startPan = Math.random() > 0.5 ? 1 : -1;
         panner.pan.setValueAtTime(startPan, now);
         panner.pan.linearRampToValueAtTime(-startPan, now + 1.5);
-        
+
         gain.gain.setValueAtTime(0, now);
         gain.gain.linearRampToValueAtTime(0.5, now + 0.7);
         gain.gain.linearRampToValueAtTime(0, now + 1.5);
-        
+
         osc.start(now);
         osc.stop(now + 1.5);
     }
 
-    
+
     playRadiatorFan() {
         try {
             this.init();
@@ -3962,7 +4494,7 @@ startEngine() {
                     this.sounds.radiatorFan.fade(0.01, 0.32, 1200);
                 }
             }
-        } catch(e) {
+        } catch (e) {
             console.warn("playRadiatorFan error:", e);
         }
     }
@@ -3972,10 +4504,10 @@ startEngine() {
             if (this.sounds && this.sounds.radiatorFan && this.sounds.radiatorFan.playing()) {
                 this.sounds.radiatorFan.fade(this.sounds.radiatorFan.volume(), 0, 1000);
                 setTimeout(() => {
-                    try { if (this.sounds && this.sounds.radiatorFan) this.sounds.radiatorFan.pause(); } catch(e){}
+                    try { if (this.sounds && this.sounds.radiatorFan) this.sounds.radiatorFan.pause(); } catch (e) { }
                 }, 1050);
             }
-        } catch(e) {
+        } catch (e) {
             console.warn("stopRadiatorFan error:", e);
         }
     }
@@ -3985,26 +4517,26 @@ startEngine() {
             this.init();
             if (!this.ctx) return;
             const now = this.ctx.currentTime;
-            
+
             // Sıcak ve yankılı minare akustiği (Reverb & Harmonics)
             const masterGain = this.ctx.createGain();
             masterGain.gain.setValueAtTime(0, now);
             masterGain.gain.linearRampToValueAtTime(0.22, now + 1.5);
             masterGain.gain.linearRampToValueAtTime(0.18, now + 4.0);
             masterGain.gain.exponentialRampToValueAtTime(0.001, now + 7.5);
-            
+
             const filter = this.ctx.createBiquadFilter();
             filter.type = 'bandpass';
             filter.frequency.setValueAtTime(440, now);
             filter.Q.setValueAtTime(3.0, now);
-            
+
             const panner = this.ctx.createStereoPanner();
             panner.pan.setValueAtTime(0.2, now); // Hafif sağ kulaklıktan yankılanan uzak ses
-            
+
             masterGain.connect(filter);
             filter.connect(panner);
             panner.connect(this.environmentMixer || this.ctx.destination);
-            
+
             // Makamsal sıcak harmonikler (Rast / Hicaz tınısı)
             const freqs = [220, 277.18, 329.63, 440];
             freqs.forEach((f, idx) => {
@@ -4012,17 +4544,17 @@ startEngine() {
                 const oscGain = this.ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(f, now);
-                
+
                 const level = (idx === 0) ? 0.4 : (idx === 1) ? 0.3 : 0.2;
                 oscGain.gain.setValueAtTime(level, now);
-                
+
                 osc.connect(oscGain);
                 oscGain.connect(masterGain);
-                
+
                 osc.start(now);
                 osc.stop(now + 7.5);
             });
-        } catch(e) {
+        } catch (e) {
             console.warn("playDistantPrayerAmbience error:", e);
         }
     }
@@ -4037,7 +4569,7 @@ startEngine() {
                 if (this.sounds && this.sounds.turboWhistle && this.sounds.turboWhistle.playing()) {
                     this.sounds.turboWhistle.fade(this.sounds.turboWhistle.volume(), 0, 200);
                     setTimeout(() => {
-                        try { if (!this.isEngineRunning && this.sounds.turboWhistle) this.sounds.turboWhistle.pause(); } catch(e){}
+                        try { if (!this.isEngineRunning && this.sounds.turboWhistle) this.sounds.turboWhistle.pause(); } catch (e) { }
                     }, 220);
                 }
                 if (this.turboSpoolGain && this.ctx) {
@@ -4046,35 +4578,9 @@ startEngine() {
                 return;
             }
 
-            // 1. CANLI TURBOŞARJ ISLIĞI (Freesound: freesound_turbo_whistle.mp3)
-            const nvhDamping = Math.max(0.35, 1.0 - (((this.activeBusNvh || 75) - 55) / 50) * 0.55);
-            const isTurboAudible = (isThrottle && rpm > 1150 && turboBoostBar > 0.35);
-
-            if (this.sounds && this.sounds.turboWhistle) {
-                const targetVol = isTurboAudible ? Math.min(0.22, (turboBoostBar / 2.4) * 0.18 * nvhDamping) : 0.0;
-                const targetRate = Math.min(1.35, Math.max(0.82, 0.85 + (turboBoostBar / 2.4) * 0.45));
-                if (targetVol > 0.01) {
-                    if (!this.sounds.turboWhistle.playing()) {
-                        this.sounds.turboWhistle.volume(0.01);
-                        this.sounds.turboWhistle.play();
-                    }
-                    this.sounds.turboWhistle.volume(targetVol);
-                    this.sounds.turboWhistle.rate(targetRate);
-                } else if (this.sounds.turboWhistle.playing()) {
-                    this.sounds.turboWhistle.fade(this.sounds.turboWhistle.volume(), 0, 250);
-                    setTimeout(() => {
-                        try { if (!this._wasThrottleOn && this.sounds.turboWhistle) this.sounds.turboWhistle.pause(); } catch(e){}
-                    }, 260);
-                }
-            }
-
-            // Yüksek turbo basıncında gazdan ayak çekildiğinde Freesound Wastegate tahliyesi
-            if (this._wasThrottleOn && !isThrottle && turboBoostBar >= 1.35 && speed > 18) {
-                const nowMs = Date.now();
-                if (!this._lastWastegateTime || (nowMs - this._lastWastegateTime > 4500)) {
-                    this._lastWastegateTime = nowMs;
-                    this.playWastegateFlutter(turboBoostBar);
-                }
+            // 1. TURBO TISLAMASI VE WASTEGATE DEVRE DIŞI: Gaza basıldığında "tısssssssss" yapmaması için tamamen susturuldu!
+            if (this.sounds && this.sounds.turboWhistle && this.sounds.turboWhistle.playing()) {
+                this.sounds.turboWhistle.stop();
             }
             this._wasThrottleOn = !!isThrottle;
 
@@ -4091,7 +4597,7 @@ startEngine() {
                     }
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     playWastegateFlutter(boostBar = 1.5) {
@@ -4103,7 +4609,7 @@ startEngine() {
                 this.sounds.turboWastegate.rate(0.95 + Math.random() * 0.1, id);
                 return;
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     playChassisFlexCreak(intensity = 0.5, isArticulated = false) {
@@ -4115,7 +4621,7 @@ startEngine() {
                 this.sounds.chassisCreak.rate(isArticulated ? 0.88 : 1.04, id);
                 return;
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     playEcasLevelingValve() {
@@ -4127,12 +4633,189 @@ startEngine() {
                 this.sounds.ecasLeveling.rate(1.05, id);
                 return;
             }
-        } catch (e) {}
+        } catch (e) { }
+    }
+
+    // --- BÖLGE TRAFİK PTS (PLAKA TANIMA SİSTEMİ) & RADAR TABLET SORGULAMA TONU ---
+    playPtsScanTone() {
+        this.init();
+        if (!this.ctx) return;
+        const volPref = (typeof this.gameSoundVolume === 'number') ? this.gameSoundVolume : 1.0;
+        if (volPref <= 0.01) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => { });
+        }
+        try {
+            const now = this.ctx.currentTime;
+            const peak = Math.min(0.30, 0.24 * Math.max(0.4, volPref));
+            const notes = [
+                { freq: 1760, offset: 0.00, dur: 0.055 },
+                { freq: 2217.46, offset: 0.075, dur: 0.075 }
+            ];
+            notes.forEach(n => {
+                const t = now + n.offset;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(n.freq, t);
+                gain.gain.setValueAtTime(0.0001, t);
+                gain.gain.linearRampToValueAtTime(peak, t + 0.006);
+                gain.gain.setValueAtTime(peak, t + n.dur - 0.012);
+                gain.gain.linearRampToValueAtTime(0.0001, t + n.dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + n.dur + 0.01);
+            });
+        } catch (e) { }
     }
 
 }
 
+window.purgeTransientLocalStorage = function () {
+    try {
+        if (typeof localStorage === 'undefined') return 0;
+        const transientKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.indexOf('tts_ai_') === 0 || k.indexOf('live_weather_cache_') === 0)) {
+                transientKeys.push(k);
+            }
+        }
+        transientKeys.forEach((k) => {
+            try { localStorage.removeItem(k); } catch (e) { }
+        });
+        return transientKeys.length;
+    } catch (e) {
+        return 0;
+    }
+};
+
 const audio = new AudioSystem();
+
+// --- MERKEZİ SÜRÜCÜ KİMLİĞİ & OTOBÜS PLAKA SİSTEMİ (POLİS PTS / GBT & TELSİZ ENTEGRASYONU) ---
+window.getDriverPoliceIdentity = function () {
+    let driverName = '';
+    try {
+        driverName = (localStorage.getItem('otobusDriverDisplayName') || '').trim()
+            || (localStorage.getItem('otobusUsername') || '').trim()
+            || ((typeof Game !== 'undefined' && Game.username) ? String(Game.username).trim() : '')
+            || ((typeof Multiplayer !== 'undefined' && Multiplayer.profile && Multiplayer.profile.name) ? String(Multiplayer.profile.name).trim() : '')
+            || 'Kaptan';
+    } catch (e) {
+        driverName = 'Kaptan';
+    }
+
+    let cityName = (typeof Game !== 'undefined' && Game.currentCity) ? Game.currentCity : 'Tekirdağ';
+    let cityPlateCode = '59';
+    if (typeof sehirRotalari !== 'undefined' && sehirRotalari[cityName] && sehirRotalari[cityName].plaka) {
+        cityPlateCode = String(sehirRotalari[cityName].plaka).padStart(2, '0');
+    }
+
+    let customPlate = '';
+    try {
+        customPlate = (localStorage.getItem('otobusCustomPlate') || '').trim();
+    } catch (e) { }
+
+    let plate = customPlate;
+    if (!plate) {
+        // Sürücünün gerçek ad-soyad baş harflerinden ve il plaka kodundan gerçekçi Türk plakası üret (Örn: 59 UEM 259)
+        const trMap = { 'ç': 'C', 'Ç': 'C', 'ğ': 'G', 'Ğ': 'G', 'ı': 'I', 'İ': 'I', 'i': 'I', 'ö': 'O', 'Ö': 'O', 'ş': 'S', 'Ş': 'S', 'ü': 'U', 'Ü': 'U' };
+        const cleanAscii = driverName.split('').map(ch => trMap[ch] || ch).join('').toUpperCase();
+        const words = cleanAscii.replace(/[^A-Z\s]/g, ' ').split(/\s+/).filter(Boolean);
+        let letters = '';
+        if (words.length >= 2) {
+            letters = words.slice(0, 3).map(w => w[0]).join('');
+        } else if (words.length === 1 && words[0] !== 'KAPTAN') {
+            const w = words[0].replace(/[QWX]/g, '');
+            const consonants = w.replace(/[AEIOU]/g, '');
+            letters = (consonants.length >= 3 ? consonants.slice(0, 3) : w.slice(0, 3));
+        }
+        letters = (letters || 'TKL').replace(/[QWX]/g, 'K').slice(0, 3);
+        if (letters.length < 2) letters = 'TKL';
+
+        let hash = 0;
+        for (let i = 0; i < driverName.length; i++) {
+            hash = ((hash << 5) - hash + driverName.charCodeAt(i)) | 0;
+        }
+        const suffixNum = 100 + (Math.abs(hash) % 899);
+        plate = `${cityPlateCode} ${letters} ${suffixNum}`;
+
+        try {
+            localStorage.setItem('otobusPlate', plate);
+            if (typeof Multiplayer !== 'undefined' && Multiplayer.profile) {
+                Multiplayer.profile.plate = plate;
+            }
+        } catch (e) { }
+    }
+
+    const activeBus = (typeof BusFleet !== 'undefined' && typeof BusFleet.getSelectedBus === 'function')
+        ? BusFleet.getSelectedBus()
+        : null;
+    const busName = (activeBus && activeBus.name) ? activeBus.name : 'Yolcu Otobüsü';
+
+    let companyName = 'Belediye / Özel Halk Ulaşım';
+    try {
+        const savedComp = (localStorage.getItem('otobusCompany') || '').trim();
+        if (savedComp) companyName = savedComp;
+    } catch (e) { }
+
+    const licenseTitle = (typeof Game !== 'undefined' && typeof Game.getLicenseTitle === 'function')
+        ? Game.getLicenseTitle()
+        : 'Kaptan';
+
+    const isGenericCaptain = /^kaptan(\s*\d+)?$/i.test(driverName);
+    const firstWord = driverName.split(/\s+/)[0] || 'Kaptan';
+    const politeAddress = isGenericCaptain ? 'Kaptan' : `${firstWord} Kaptan`;
+    const sternAddress = politeAddress;
+    const recordHolder = isGenericCaptain ? 'Kaptan' : `${driverName} (Kaptan)`;
+
+    return {
+        driverName,
+        firstWord,
+        isGenericCaptain,
+        politeAddress,
+        sternAddress,
+        recordHolder,
+        plate,
+        busName,
+        companyName,
+        licenseTitle,
+        cityName,
+        cityPlateCode,
+        isCustomPlate: Boolean(customPlate)
+    };
+};
+
+window.saveDriverPoliceIdentity = function (newName, newPlate) {
+    try {
+        const cleanName = String(newName || '').trim();
+        const cleanPlate = String(newPlate || '').trim().toUpperCase().replace(/\s+/g, ' ');
+        if (cleanName) {
+            localStorage.setItem('otobusDriverDisplayName', cleanName);
+            if (typeof Multiplayer !== 'undefined' && Multiplayer.profile) {
+                Multiplayer.profile.name = cleanName;
+            }
+        } else {
+            localStorage.removeItem('otobusDriverDisplayName');
+        }
+
+        if (cleanPlate) {
+            localStorage.setItem('otobusCustomPlate', cleanPlate);
+            localStorage.setItem('otobusPlate', cleanPlate);
+            if (typeof Multiplayer !== 'undefined' && Multiplayer.profile) {
+                Multiplayer.profile.plate = cleanPlate;
+            }
+        } else {
+            localStorage.removeItem('otobusCustomPlate');
+        }
+
+        if (typeof Multiplayer !== 'undefined' && typeof Multiplayer.syncMyState === 'function') {
+            Multiplayer.syncMyState();
+        }
+    } catch (e) { }
+    return window.getDriverPoliceIdentity();
+};
 
 // NVDA susturma tuşuna (Ctrl) basıldığında oyunun anonslarını da sustur
 window.addEventListener('keydown', (e) => {
