@@ -445,5 +445,18 @@ window.generateAssistantAnalysis = function(minute, diff, psych) {
     let m = mids[Math.floor(Math.random() * mids.length)];
     let o = outros[Math.floor(Math.random() * outros.length)];
 
-    return i + " " + m + " " + o;
+    let extra = "";
+    if (window.matchStats) {
+        let poss = Math.round((window.matchStats.homePossFrames / Math.max(1, window.matchStats.homePossFrames + window.matchStats.awayPossFrames)) * 100);
+        extra += " Topla oynamamız yüzde " + poss + ", şut sayımız " + window.matchStats.homeShots + ", rakibin dizilişi " + (window.awayFormation || "4-2-3-1") + ".";
+    }
+    if (typeof homePlayers !== 'undefined' && homePlayers.length > 1) {
+        let tired = homePlayers.slice(1).filter(p => p && !p.isRedCarded && p.stamina !== undefined && p.stamina < 38)
+            .sort((a, b) => a.stamina - b.stamina)[0];
+        if (tired) {
+            extra += " Dikkat patron, " + tired.name + " çok yoruldu, kondisyonu yüzde " + Math.round(tired.stamina) + " seviyesine indi; değişiklik düşünebilirsin.";
+        }
+    }
+
+    return i + " " + m + " " + o + extra;
 };

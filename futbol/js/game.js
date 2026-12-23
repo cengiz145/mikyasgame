@@ -1,5 +1,5 @@
 ﻿
-// --- AUDIO MANAGER ---
+// --- PES 2013 STADYUM VE TARAFTAR SES MOTORU (AUDIO MANAGER) ---
 window.AudioManager = {
     ambiance: null,
     cheer: null,
@@ -8,366 +8,1547 @@ window.AudioManager = {
     chantAudio: null,
     isChanting: false,
     isMuted: false,
-    
-    init: function() {
-        if (!this.ambiance) {
-            this.ambiance = new Audio('sounds/ambiance.ogg');
-            this.ambiance.loop = true;
-            this.ambiance.volume = 0.4; // Arka plan
-        }
-        if (!this.cheer) {
-            this.cheer = new Audio('sounds/cheer.ogg');
-            this.cheer.volume = 0.8;
-        }
-        if (!this.boo) {
-            this.boo = new Audio('sounds/boo.ogg');
-            this.boo.volume = 0.7;
-        }
-        if (!this.miss) {
-            this.miss = new Audio('sounds/miss.ogg');
-            this.miss.volume = 0.9;
-        }
-        
-        // Mute butonunu ekle (Eğer yoksa)
-        if (!document.getElementById('btn-mute')) {
-            let muteBtn = document.createElement('button');
-            muteBtn.id = 'btn-mute';
-            muteBtn.innerHTML = 'ğŸ”Š';
-            muteBtn.style.cssText = 'position:absolute; top:20px; right:20px; z-index:1000; font-size:2rem; background:transparent; border:none; cursor:pointer; outline:none; text-shadow: 0 0 10px rgba(0,0,0,0.5);';
-            muteBtn.onclick = () => this.toggleMute();
-            document.getElementById('game-container').appendChild(muteBtn);
-        }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    },
-    
-    startAmbiance: function() {
-        if (this.isMuted) return;
-        if (this.ambiance) this.ambiance.play().catch(e => console.log("Audio play prevented:", e));
-    },
-    
-    stopAmbiance: function() {
-        if (this.ambiance) this.ambiance.pause();
-    },
-    
-    playCheer: function() {
-        if (this.isMuted) return;
-        if (this.cheer) {
-            this.cheer.currentTime = 0;
-            this.cheer.play().catch(e => console.log(e));
-            // Sesi geçici kıs
-            if (this.ambiance) this.ambiance.volume = 0.1;
-            setTimeout(() => { if (this.ambiance) this.ambiance.volume = 0.4; }, 4000);
-        }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    },
-    
-    playBoo: function() {
-        if (this.isMuted) return;
-        if (this.boo) {
-            this.boo.currentTime = 0;
-            this.boo.play().catch(e => console.log(e));
-            // Sesi geçici kıs
-            if (this.ambiance) this.ambiance.volume = 0.1;
-            setTimeout(() => { if (this.ambiance) this.ambiance.volume = 0.4; }, 4000);
-        }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    },
-    
-    
-    
-    
-    fadeInterval: null,
-    
-    
+    crowdEnabled: true,
+    isInitialized: false,
+    activeTimers: [],
+    activeTempHowls: [],
+    goalToggle: 0,
+    missToggle: 0,
+    booToggle: 0,
+    chantIndex: 0,
+    duckUntil: 0,
+    possessionBoost: 0,
+    externalBoost: 0,
+    lastAtmoUpdate: 0,
+    lastAutoChantCheck: 0,
+    loops: {},
+    sfx: {},
     audioCtx: null,
-    
-    initAudioContext: function() {
-        if (!this.audioCtx) {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            this.audioCtx = new AudioContext();
+
+    pesChants: [
+        'sounds/pes_crowd/pes_chant_1.mp3',
+        'sounds/pes_crowd/pes_chant_2.mp3',
+        'sounds/pes_crowd/pes_chant_3.mp3',
+        'sounds/pes_crowd/pes_chant_4.mp3',
+        'sounds/pes_crowd/pes_chant_5.mp3',
+        'sounds/pes_crowd/pes_chant_6.mp3'
+    ],
+
+    customTeamChants: {
+        besiktas: 'sounds/chant_besiktas.ogg',
+        fenerbahce: 'sounds/chant_fenerbahce.ogg'
+    },
+
+    _makeHowl: function(srcs, loop = false, volume = 0.5) {
+        const list = Array.isArray(srcs) ? srcs : [srcs];
+        if (typeof Howl !== 'undefined') {
+            return new Howl({
+                src: list,
+                loop: loop,
+                volume: volume,
+                preload: true
+            });
         }
-        if (this.audioCtx.state === 'suspended') {
+        const a = new Audio(list[0]);
+        a.loop = loop;
+        a.volume = Math.max(0, Math.min(1, volume));
+        return {
+            _el: a,
+            _vol: volume,
+            play: function() { a.currentTime = 0; a.play().catch(() => {}); return 1; },
+            pause: function() { a.pause(); },
+            stop: function() { a.pause(); a.currentTime = 0; },
+            playing: function() { return !a.paused; },
+            volume: function(v) {
+                if (typeof v === 'undefined') return this._vol;
+                this._vol = Math.max(0, Math.min(1, v));
+                a.volume = this._vol;
+            },
+            stereo: function() {},
+            rate: function(r) { if (r) a.playbackRate = r; },
+            fade: function(from, to) {
+                this.volume(to);
+            }
+        };
+    },
+
+    _addTimer: function(fn, ms) {
+        const id = setTimeout(fn, ms);
+        this.activeTimers.push(id);
+        return id;
+    },
+
+    _clearTimers: function() {
+        while (this.activeTimers.length > 0) {
+            clearTimeout(this.activeTimers.pop());
+        }
+        while (this.activeTempHowls.length > 0) {
+            const h = this.activeTempHowls.pop();
+            try { h.stop(); } catch (e) {}
+        }
+    },
+
+    isCrowdAudible: function() {
+        const engineEnabled = (typeof window.audioEngine === 'undefined' || window.audioEngine.crowdEnabled !== false);
+        return !this.isMuted && this.crowdEnabled && engineEnabled;
+    },
+
+    setCrowdEnabled: function(enabled) {
+        this.crowdEnabled = !!enabled;
+        if (!this.crowdEnabled) {
+            this.stopAllMatchAudio();
+        } else if (typeof gameActive !== 'undefined' && gameActive && !isPaused) {
+            this.startAmbiance();
+        }
+    },
+
+    setExternalExcitementBoost: function(level) {
+        this.externalBoost = Math.max(0, Math.min(1, Number(level) || 0));
+    },
+
+    getChantSourceForTeam: function(teamId, preferPes = false) {
+        const key = String(teamId || 'home').toLowerCase();
+        if (!preferPes && this.customTeamChants[key] && Math.random() < 0.55) {
+            return this.customTeamChants[key];
+        }
+        let hash = 0;
+        for (let i = 0; i < key.length; i++) {
+            hash = ((hash << 5) - hash) + key.charCodeAt(i);
+            hash |= 0;
+        }
+        const idx = Math.abs(hash + (this.chantIndex++)) % this.pesChants.length;
+        return this.pesChants[idx];
+    },
+
+    init: function() {
+        if (!this.isInitialized) {
+            this.isInitialized = true;
+
+            // PES 2013 Çok Katmanlı Stadyum Döngüleri (Loops)
+            this.loops.base = this._makeHowl(['sounds/pes_crowd/pes_ambiance_base.mp3', 'sounds/ambiance.ogg'], true, 0.36);
+            this.loops.low = this._makeHowl(['sounds/pes_crowd/pes_ambiance_low.mp3'], true, 0.0);
+            this.loops.exciteMid = this._makeHowl(['sounds/pes_crowd/pes_excite_mid.mp3'], true, 0.0);
+            this.loops.exciteHigh = this._makeHowl(['sounds/pes_crowd/pes_excite_high.mp3'], true, 0.0);
+            this.loops.clap = this._makeHowl(['sounds/pes_crowd/pes_clap_loop.mp3'], true, 0.0);
+            this.loops.drums = this._makeHowl(['sounds/pes_crowd/pes_ultras_drums.mp3'], true, 0.0);
+
+            // PES 2013 Anlık Tribün Reaksiyonları (One-Shots)
+            this.sfx.goalHome1 = this._makeHowl(['sounds/pes_crowd/pes_goal_home_1.mp3', 'sounds/cheer.ogg'], false, 0.95);
+            this.sfx.goalHome2 = this._makeHowl(['sounds/pes_crowd/pes_goal_home_2.mp3', 'sounds/cheer.ogg'], false, 0.95);
+            this.sfx.goalAway = this._makeHowl(['sounds/pes_crowd/pes_goal_away.mp3'], false, 0.85);
+            this.sfx.miss1 = this._makeHowl(['sounds/pes_crowd/pes_miss_1.mp3', 'sounds/miss.ogg'], false, 0.85);
+            this.sfx.miss2 = this._makeHowl(['sounds/pes_crowd/pes_miss_2.mp3', 'sounds/miss.ogg'], false, 0.85);
+            this.sfx.hitPost = this._makeHowl(['sounds/pes_crowd/pes_hit_post.mp3', 'sounds/miss.ogg'], false, 0.92);
+            this.sfx.boo1 = this._makeHowl(['sounds/pes_crowd/pes_boo_1.mp3', 'sounds/boo.ogg'], false, 0.88);
+            this.sfx.boo2 = this._makeHowl(['sounds/pes_crowd/pes_boo_2.mp3', 'sounds/boo.ogg'], false, 0.88);
+            this.sfx.jeer = this._makeHowl(['sounds/pes_crowd/pes_jeer_short.mp3', 'sounds/boo.ogg'], false, 0.55);
+            this.sfx.oley = this._makeHowl(['sounds/pes_crowd/pes_oley_hey.mp3'], false, 0.85);
+            this.sfx.refKickoff = this._makeHowl(['sounds/pes_crowd/pes_ref_kickoff.mp3'], false, 0.82);
+            this.sfx.refFulltime = this._makeHowl(['sounds/pes_crowd/pes_ref_fulltime.mp3'], false, 0.90);
+
+            // Geriye dönük uyumluluk köprüleri
+            const self = this;
+            this.ambiance = {
+                _v: 0.36,
+                get volume() { return this._v; },
+                set volume(val) {
+                    this._v = Math.max(0, Math.min(1, Number(val) || 0));
+                    if (self.loops.base && self.isCrowdAudible()) {
+                        self.loops.base.volume(this._v);
+                    }
+                },
+                play: function() { self.startAmbiance(); return Promise.resolve(); },
+                pause: function() { self.stopAmbiance(); }
+            };
+            this.cheer = {
+                volume: 0.85,
+                currentTime: 0,
+                play: function() { self.playCheer(this.volume); return Promise.resolve(); },
+                pause: function() {}
+            };
+            this.boo = {
+                volume: 0.85,
+                currentTime: 0,
+                play: function() { self.playBoo(this.volume); return Promise.resolve(); },
+                pause: function() {}
+            };
+            this.miss = {
+                volume: 0.85,
+                currentTime: 0,
+                play: function() { self.playMiss(false); return Promise.resolve(); },
+                pause: function() {}
+            };
+        }
+
+        // Erişilebilir (NVDA uyumlu) Ses Aç/Kapat Butonu
+        const container = document.getElementById('game-container');
+        if (container && !document.getElementById('btn-mute')) {
+            const muteBtn = document.createElement('button');
+            muteBtn.id = 'btn-mute';
+            muteBtn.type = 'button';
+            muteBtn.setAttribute('aria-label', this.isMuted ? 'Stadyum Sesini Aç' : 'Stadyum Sesini Kapat');
+            muteBtn.title = this.isMuted ? 'Stadyum Sesini Aç' : 'Stadyum Sesini Kapat';
+            muteBtn.innerHTML = this.isMuted
+                ? '<i class="fas fa-volume-mute" aria-hidden="true"></i>'
+                : '<i class="fas fa-volume-up" aria-hidden="true"></i>';
+            muteBtn.style.cssText = 'position:absolute; top:20px; right:20px; z-index:1000; font-size:1.75rem; color:#ffffff; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:6px 10px; cursor:pointer; text-shadow: 0 0 10px rgba(0,0,0,0.5);';
+            muteBtn.onclick = () => this.toggleMute();
+            container.appendChild(muteBtn);
+        }
+
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
+    },
+
+    initAudioContext: function() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!this.audioCtx && AC) {
+            this.audioCtx = (typeof audioCtx !== 'undefined' && audioCtx) ? audioCtx : new AC();
+        }
+        if (this.audioCtx && this.audioCtx.state === 'suspended') {
             this.audioCtx.resume();
         }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
     },
 
-    
-    triggerAwayDominance: function(awayTeamId) {
-        if (this.isMuted || this.isChanting) return;
-        this.isChanting = true;
-        
-        try { this.initAudioContext(); } catch(e) { return; }
-
-        let awayAudio = new Audio('sounds/chant_' + awayTeamId + '.ogg');
-        awayAudio.crossOrigin = "anonymous";
-        
-        let playDominance = () => {
-            let awaySource = this.audioCtx.createMediaElementSource(awayAudio);
-            
-            let awayPanner = this.audioCtx.createStereoPanner();
-            awayPanner.pan.value = 0.4; // Sağda ama merkeze çok yakın, sesi dolduracak
-            
-            // DİKKAT: BOÄUKLAÅTIRMA FİLTRESİ (BiquadFilter) YOK! Sesi net ve gür çıkacak.
-            awaySource.connect(awayPanner);
-            awayPanner.connect(this.audioCtx.destination);
-            
-            
-            // Yankı Efekti (Boş stadyumda çınlama)
-            let delayNode = this.audioCtx.createDelay();
-            delayNode.delayTime.value = 0.3; // 300ms yankı
-            let feedbackNode = this.audioCtx.createGain();
-            feedbackNode.gain.value = 0.4; // Yankı şiddeti
-            
-            awaySource.connect(delayNode);
-            delayNode.connect(feedbackNode);
-            feedbackNode.connect(delayNode);
-            delayNode.connect(awayPanner);
-            
-            awayAudio.volume = 1.0; // Maksimum ses
-            awayAudio.play().catch(err=>{});
-            
-            if (this.ambiance) this.ambiance.volume = 0.05; // Ev sahibi tamamen sustu
-            
-            if(typeof speak === 'function') speak("Ev sahibi takım geriye düştü ve koca stadyum sustu! Åu an köşedeki o %5'lik küçük deplasman grubunun hiç susmadan söylediği marşlar tüm stadyumda yankılanıyor! Ev sahibi takım kendi evinde adeta deplasmanı yaşıyor!");
-
-            setTimeout(() => {
-                if(awayAudio) awayAudio.pause();
-                this.isChanting = false;
-                if (this.ambiance && !this.isMuted) this.ambiance.volume = 0.4;
-            }, 12000); // 12 saniye boyunca deplasman takımı şov yapar
-        };
-
-        awayAudio.oncanplaythrough = playDominance;
-        awayAudio.onerror = () => {
-            awayAudio = new Audio('sounds/cheer.ogg');
-            awayAudio.crossOrigin = "anonymous";
-            playDominance();
-        };
-        setTimeout(() => { if (awayAudio.readyState >= 2) playDominance(); }, 500);
+    startAmbiance: function() {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        this.isChanting = false;
+        this.duckUntil = 0;
+        const baseVol = window.isSilentProtest ? 0.0 : 0.36;
+        if (this.loops.base && !this.loops.base.playing()) {
+            this.loops.base.volume(baseVol);
+            this.loops.base.play();
+        }
     },
-    
-    triggerWelcomeToHell: function(homeTeamId) {
-        if (this.isMuted) return;
-        
-        try { this.initAudioContext(); } catch(e) { return; }
 
-        if(typeof speak === 'function') speak("Takımlar tünelden çıkıyor... Ve stadyumda kulakları sağır eden bir desibel! Deplasman takımına resmen 'Cehenneme Hoş Geldiniz' diyorlar!");
-
-        // 3 Sesi aynı anda çalarak devasa bir "Ses Duvarı" (Koreografi) yaratıyoruz
-        let chantAudio = new Audio('sounds/chant_' + homeTeamId + '.ogg');
-        let cheerAudio = new Audio('sounds/cheer.ogg');
-        let booAudio = new Audio('sounds/boo.ogg');
-        
-        chantAudio.crossOrigin = "anonymous";
-        cheerAudio.crossOrigin = "anonymous";
-        booAudio.crossOrigin = "anonymous";
-
-        let playHell = () => {
-            let chantSource = this.audioCtx.createMediaElementSource(chantAudio);
-            let cheerSource = this.audioCtx.createMediaElementSource(cheerAudio);
-            let booSource = this.audioCtx.createMediaElementSource(booAudio);
-            
-            // Tüm sesler merkezden ama maksimum distorsiyon/reverb hissiyle
-            chantSource.connect(this.audioCtx.destination);
-            cheerSource.connect(this.audioCtx.destination);
-            booSource.connect(this.audioCtx.destination);
-            
-            chantAudio.volume = 1.0;
-            cheerAudio.volume = 0.8;
-            booAudio.volume = 0.6; // Islıklar alt frekansta
-            
-            chantAudio.play().catch(e=>{});
-            cheerAudio.play().catch(e=>{});
-            booAudio.play().catch(e=>{});
-            
-            // 15 Saniye sonra ses şöleni biter
-            setTimeout(() => {
-                let fade = setInterval(() => {
-                    if (chantAudio.volume > 0.05) {
-                        chantAudio.volume -= 0.05;
-                        cheerAudio.volume -= 0.04;
-                        booAudio.volume -= 0.03;
-                    } else {
-                        clearInterval(fade);
-                        chantAudio.pause();
-                        cheerAudio.pause();
-                        booAudio.pause();
-                    }
-                }, 200);
-            }, 12000);
-        };
-        
-        chantAudio.onerror = () => { chantAudio = new Audio('sounds/ambiance.ogg'); chantAudio.crossOrigin="anonymous"; playHell(); };
-        setTimeout(() => { playHell(); }, 1000); // Maç başlar başlamaz patlar
+    stopAmbiance: function() {
+        Object.keys(this.loops).forEach(k => {
+            const l = this.loops[k];
+            if (l && l.playing()) {
+                l.volume(0);
+                l.pause();
+            }
+        });
     },
-    triggerBanter: function(awayTeamId, homeTeamId) {
-        if (this.isMuted || this.isChanting) return;
-        this.isChanting = true;
-        
-        try {
-            this.initAudioContext();
-        } catch(e) {
-            console.log("AudioContext başlatılamadı:", e);
-            this.isChanting = false;
+
+    stopAllMatchAudio: function() {
+        this._clearTimers();
+        this.isChanting = false;
+        this.possessionBoost = 0;
+        this.externalBoost = 0;
+        Object.keys(this.loops).forEach(k => {
+            const l = this.loops[k];
+            if (l) {
+                try { l.volume(0); l.stop(); } catch (e) {}
+            }
+        });
+        if (this.chantAudio) {
+            try { this.chantAudio.stop(); } catch (e) {}
+            this.chantAudio = null;
+        }
+        if (window.audioEngine && typeof window.audioEngine.stopWhistle === 'function') {
+            window.audioEngine.stopWhistle();
+        }
+    },
+
+    onPauseChange: function(paused) {
+        if (paused) {
+            this.stopAmbiance();
+            if (window.audioEngine && typeof window.audioEngine.stopWhistle === 'function') {
+                window.audioEngine.stopWhistle();
+            }
+        } else if (typeof gameActive !== 'undefined' && gameActive && this.isCrowdAudible()) {
+            this.startAmbiance();
+        }
+    },
+
+    updateMatchAtmosphere: function() {
+        if (!this.isInitialized) return;
+        const now = Date.now();
+        if (now - this.lastAtmoUpdate < 120) return;
+        this.lastAtmoUpdate = now;
+
+        if (!this.isCrowdAudible() || (typeof gameActive !== 'undefined' && !gameActive) || (typeof isPaused !== 'undefined' && isPaused)) {
+            this.stopAmbiance();
             return;
         }
 
-        // 1. Deplasman Taraftarı Ses Ayarları (Sağ Taraf & Boğuk)
-        let awayAudio = new Audio('sounds/chant_' + awayTeamId + '.ogg');
-        awayAudio.crossOrigin = "anonymous";
-        
-        let playAway = () => {
-            let awaySource = this.audioCtx.createMediaElementSource(awayAudio);
-            
-            // Panner (Sesi sadece sağ köşeye it)
-            let awayPanner = this.audioCtx.createStereoPanner();
-            awayPanner.pan.value = 0.8; // Tamamen sağdan gelsin
-            
-            // Biquad Filter (Sesi boğuk yap, uzaktan gelsin)
-            let awayFilter = this.audioCtx.createBiquadFilter();
-            awayFilter.type = 'lowpass';
-            awayFilter.frequency.value = 800; // Frekansı kes (muffled effect)
-            
-            awaySource.connect(awayFilter);
-            awayFilter.connect(awayPanner);
-            awayPanner.connect(this.audioCtx.destination);
-            
-            awayAudio.volume = 0.7;
-            awayAudio.play().catch(err=>{});
-            
-            if(typeof speak === 'function') speak("Deplasman tribünü köşeden marş söylemeye çalışıyor...");
+        const matchMinute = (typeof timeLeft !== 'undefined') ? (90 - timeLeft) : 0;
+        if (window.isSilentProtest && matchMinute >= 15) {
+            window.isSilentProtest = false;
+        }
 
-            // 2. SADECE 1.5 Saniye Sonra: Ev Sahibi Sabotajı (Her yerden ve yüksek sesle)
-            setTimeout(() => {
-                let homeAudio = new Audio('sounds/boo.ogg');
-                homeAudio.crossOrigin = "anonymous";
-                
-                let homeSource = this.audioCtx.createMediaElementSource(homeAudio);
-                
-                // Ev sahibi sesi her yerden gelsin, yankı (Reverb hissi için hafif delay eklenebilir ama panner merkez)
-                let homePanner = this.audioCtx.createStereoPanner();
-                homePanner.pan.value = 0.0; // Merkezden gürlesin
-                
-                homeSource.connect(homePanner);
-                homePanner.connect(this.audioCtx.destination);
-                
-                homeAudio.volume = 1.0;
-                homeAudio.play().catch(err=>{});
-                
-                // Deplasmanın sesini yavaşça sıfırla (Sabotaj başarısı)
-                let fadeAway = setInterval(() => {
-                    if (awayAudio.volume > 0.05) {
-                        awayAudio.volume -= 0.05;
-                    } else {
-                        clearInterval(fadeAway);
+        const isDeadSilent = Boolean(window.isSilentProtest || window.abandonmentAnnounced);
+        const isEarlyDefeat = Boolean(window.CrowdForm >= 3 && window.silenceAnnounced);
+        const isApathetic = (window.CrowdForm === 5);
+
+        let targetBase = 0.36;
+        let targetLow = 0.0;
+        let targetMid = 0.0;
+        let targetHigh = 0.0;
+        let targetClap = 0.0;
+        let targetDrums = 0.0;
+
+        if (isDeadSilent) {
+            targetBase = 0.0;
+        } else if (isEarlyDefeat) {
+            targetBase = 0.04;
+            targetLow = 0.14;
+        } else if (isApathetic) {
+            targetBase = 0.08;
+            targetLow = 0.24;
+        } else {
+            if (typeof ball !== 'undefined' && ball) {
+                if (ball.team === 'home') {
+                    if (ball.x > 460) {
+                        targetMid = Math.min(0.65, ((ball.x - 460) / 340) * 0.65);
                     }
-                }, 200);
-
-                if(typeof speak === 'function') speak("Ve anında muazzam bir ıslık! Ev sahibi tüm stadyumu inletip deplasman tarafını susturuyor!");
-
-                // Olay 8 saniye sonra biter
-                setTimeout(() => {
-                    awayAudio.pause();
-                    homeAudio.pause();
-                    this.isChanting = false;
-                }, 8000);
-            }, 1500);
-        };
-
-        // Dosya yüklenemezse fallback olarak cheer.ogg kullan
-        awayAudio.oncanplaythrough = playAway;
-        awayAudio.onerror = () => {
-            awayAudio = new Audio('sounds/cheer.ogg');
-            awayAudio.crossOrigin = "anonymous";
-            playAway();
-        };
-        // Bazı tarayıcılarda canplaythrough anında tetiklenmeyebilir diye güvence:
-        setTimeout(() => {
-            if (awayAudio.readyState >= 2) playAway();
-        }, 500);
-    },
-    triggerPossessionReaction: function(team) {
-        if (this.isMuted || this.isChanting) return;
-        
-        // Sadece bir takım topu aldığında reaksiyon ver (boşa çıktığında değil)
-        if (team === 'none') return;
-
-        if (this.ambiance) {
-            this.ambiance.volume = 1.0; // Topu alınca ani reaksiyon (ses yükselir)
-            if (this.fadeInterval) clearInterval(this.fadeInterval);
-            this.fadeInterval = setInterval(() => {
-                if (this.ambiance) {
-                    if (this.ambiance.volume > 0.4) {
-                        this.ambiance.volume = Math.max(0.4, this.ambiance.volume - 0.05);
-                    } else {
-                        clearInterval(this.fadeInterval);
+                    if (ball.x > 610) {
+                        targetHigh = Math.min(0.78, ((ball.x - 610) / 190) * 0.78);
+                    }
+                } else if (ball.team === 'away') {
+                    if (ball.x < 340) {
+                        targetMid = Math.min(0.50, ((340 - ball.x) / 340) * 0.50);
+                    }
+                    if (ball.x < 180) {
+                        targetHigh = Math.min(0.45, ((180 - ball.x) / 180) * 0.45);
+                    }
+                } else if (Math.abs(ball.vx) > 8) {
+                    if (ball.x > 550 || ball.x < 250) {
+                        targetMid = Math.max(targetMid, 0.55);
+                        targetHigh = Math.max(targetHigh, 0.50);
                     }
                 }
-            }, 300); // Yavaşça normal (0.4) seviyeye döner
-        }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    },
-    startChant: function(teamId) {
-        if (this.isMuted || this.isChanting) return;
-        this.isChanting = true;
-        
-        // Takıma özel ses dosyasını dene
-        this.chantAudio = new Audio('sounds/chant_' + teamId + '.ogg');
-        this.chantAudio.volume = 0.8;
-        
-        // Eğer dosya bulunamazsa (404) catch ile yakalayıp cheer sesine dön
-        this.chantAudio.play().catch(e => {
-            console.log("Özel marş bulunamadı, genel tezahürata geçiliyor.");
-            this.chantAudio = new Audio('sounds/cheer.ogg');
-            this.chantAudio.volume = 0.6;
-            this.chantAudio.loop = true;
-            this.chantAudio.play().catch(err=>console.log(err));
-        });
-        
-        if (this.ambiance) this.ambiance.volume = 0.1; // Ambiyansı kıs
-        
-        // 10 saniye sonra tezahüratı bitir
-        setTimeout(() => {
-            if (this.chantAudio) {
-                this.chantAudio.pause();
-                this.chantAudio = null;
             }
-            this.isChanting = false;
-            if (this.ambiance && !this.isMuted) this.ambiance.volume = 0.4;
-        }, 15000);
-    },
-    playMiss: function() {
-        if (this.isMuted) return;
-        if (this.miss) {
-            this.miss.currentTime = 0;
-            this.miss.play().catch(e => console.log(e));
-            if (this.ambiance) this.ambiance.volume = 0.2;
-            setTimeout(() => { if (this.ambiance) this.ambiance.volume = 0.4; }, 3000);
+
+            if (window.isComebackActive) {
+                targetBase = 0.48;
+                targetMid = Math.max(targetMid, 0.60);
+                targetHigh = Math.max(targetHigh, 0.65);
+            }
+            if (window.isInjuryTime && Math.abs((window.playerScore || 0) - (window.enemyScore || 0)) <= 1) {
+                targetMid = Math.max(targetMid, 0.50);
+            }
+            if (this.possessionBoost > 0.02) {
+                targetMid = Math.max(targetMid, this.possessionBoost);
+                this.possessionBoost *= 0.88;
+            }
+            if (this.externalBoost > 0.02) {
+                targetMid = Math.max(targetMid, this.externalBoost * 0.65);
+                targetHigh = Math.max(targetHigh, this.externalBoost * 0.55);
+                this.externalBoost *= 0.96;
+            }
+
+            if (window.isRhythmicClapping) {
+                targetClap = 0.72;
+            }
+
+            const isUltras = window.currentFanProfile && window.currentFanProfile.profile === 'ultras';
+            if ((isUltras || window.isDerbyMatch || window.isComebackActive || window.CrowdForm === 7) && !window.isPreMatch) {
+                targetDrums = window.isComebackActive ? 0.36 : 0.22;
+            }
+
+            if (!window.isPreMatch && !this.isChanting && now - this.lastAutoChantCheck > 14000) {
+                this.lastAutoChantCheck = now;
+                const happyCrowd = (!window.CrowdForm || window.CrowdForm <= 2 || window.CrowdForm === 7 || isUltras);
+                const chantChance = (window.isDerbyMatch || isUltras) ? 0.32 : 0.18;
+                if (happyCrowd && Math.random() < chantChance) {
+                    this.startChant(window.myTeamId || 'home');
+                }
+            }
         }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
+
+        const duckFactor = (now < this.duckUntil) ? 0.35 : (this.isChanting ? 0.55 : 1.0);
+        targetBase *= duckFactor;
+        targetMid *= (now < this.duckUntil ? 0.45 : 1.0);
+
+        const applyLayer = (howl, target) => {
+            if (!howl) return;
+            if (target <= 0.01) {
+                if (howl.playing()) {
+                    const cur = howl.volume();
+                    if (cur <= 0.03) {
+                        howl.volume(0);
+                        howl.pause();
+                    } else {
+                        howl.volume(cur * 0.72);
+                    }
+                }
+            } else {
+                if (!howl.playing()) {
+                    howl.volume(Math.min(0.05, target));
+                    howl.play();
+                }
+                const cur = howl.volume();
+                howl.volume(cur + (target - cur) * 0.28);
+            }
+        };
+
+        applyLayer(this.loops.base, targetBase);
+        applyLayer(this.loops.low, targetLow);
+        applyLayer(this.loops.exciteMid, targetMid);
+        applyLayer(this.loops.exciteHigh, targetHigh);
+        applyLayer(this.loops.clap, targetClap);
+        applyLayer(this.loops.drums, targetDrums);
     },
+
+    playKickoffWhistle: function() {
+        this.init();
+        if (this.isMuted) return;
+        if (this.sfx.refKickoff) {
+            this.sfx.refKickoff.volume(0.85);
+            this.sfx.refKickoff.play();
+        }
+    },
+
+    playFullTimeSequence: function(scoreDiff = 0) {
+        this.init();
+        const audible = this.isCrowdAudible();
+        const abandoned = Boolean(window.abandonmentAnnounced);
+        this.stopAllMatchAudio();
+
+        if (!this.isMuted && this.sfx.refFulltime) {
+            this.sfx.refFulltime.volume(0.92);
+            this.sfx.refFulltime.play();
+        }
+        if (!audible || abandoned) return;
+
+        if (scoreDiff > 0 && this.sfx.goalHome2) {
+            this.sfx.goalHome2.volume(0.88);
+            this.sfx.goalHome2.play();
+        } else if (scoreDiff < 0 && this.sfx.boo1) {
+            this.sfx.boo1.volume(0.82);
+            this.sfx.boo1.play();
+        }
+    },
+
+    playGoal: function(scoringTeam = 'home', opts = {}) {
+        this.init();
+        if (this.isMuted) return;
+
+        if (this.sfx.refKickoff) {
+            this.sfx.refKickoff.volume(0.78);
+            this.sfx.refKickoff.play();
+        }
+
+        if (!this.isCrowdAudible() || window.abandonmentAnnounced) return;
+
+        this.duckUntil = Date.now() + 5500;
+        if (scoringTeam === 'home') {
+            const pick = (this.goalToggle++ % 2 === 0) ? this.sfx.goalHome1 : this.sfx.goalHome2;
+            if (pick) {
+                pick.volume(opts.comeback ? 1.0 : 0.95);
+                const id = pick.play();
+                if (pick.stereo) pick.stereo(0.0, id);
+            }
+            if (opts.comeback || window.isDerbyMatch) {
+                this._addTimer(() => {
+                    if (typeof gameActive !== 'undefined' && gameActive && this.isCrowdAudible()) {
+                        this.startChant(window.myTeamId || 'home');
+                    }
+                }, 4200);
+            }
+        } else {
+            if (this.sfx.goalAway) {
+                this.sfx.goalAway.volume(0.86);
+                const id = this.sfx.goalAway.play();
+                if (this.sfx.goalAway.stereo) this.sfx.goalAway.stereo(0.32, id);
+            }
+        }
+    },
+
+    playCheer: function(vol = 0.85) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        this.duckUntil = Date.now() + 3500;
+        const pick = (this.goalToggle++ % 2 === 0) ? this.sfx.goalHome1 : this.sfx.goalHome2;
+        if (pick) {
+            pick.volume(Math.max(0.15, Math.min(1.0, vol)));
+            pick.play();
+        }
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
+    },
+
+    playApatheticClap: function() {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        const clapBurst = this._makeHowl(['sounds/pes_crowd/pes_clap_loop.mp3'], false, 0.25);
+        this.activeTempHowls.push(clapBurst);
+        clapBurst.play();
+        this._addTimer(() => { try { clapBurst.stop(); } catch (e) {} }, 3000);
+    },
+
+    playStandingOvation: function() {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        this.duckUntil = Date.now() + 4500;
+        if (this.sfx.goalHome1) {
+            this.sfx.goalHome1.volume(0.85);
+            this.sfx.goalHome1.play();
+        }
+        const clapBurst = this._makeHowl(['sounds/pes_crowd/pes_clap_loop.mp3'], false, 0.85);
+        this.activeTempHowls.push(clapBurst);
+        clapBurst.play();
+        this._addTimer(() => { try { clapBurst.stop(); } catch (e) {} }, 4200);
+    },
+
+    playBoo: function(vol = 0.88) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        this.duckUntil = Date.now() + 3500;
+        const pick = (this.booToggle++ % 2 === 0) ? this.sfx.boo1 : this.sfx.boo2;
+        if (pick) {
+            pick.volume(Math.max(0.2, Math.min(1.0, vol)));
+            pick.play();
+        }
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
+    },
+
+    playJeer: function(vol = 0.5) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        if (this.sfx.jeer) {
+            this.sfx.jeer.volume(Math.max(0.15, Math.min(0.85, vol)));
+            this.sfx.jeer.play();
+        }
+    },
+
+    playOley: function(pan = 0.0) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        if (this.sfx.oley) {
+            this.sfx.oley.volume(0.88);
+            const id = this.sfx.oley.play();
+            if (this.sfx.oley.stereo) this.sfx.oley.stereo(pan, id);
+        }
+    },
+
+    playMiss: function(isPost = false) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+        this.duckUntil = Date.now() + 2600;
+        const pick = isPost
+            ? this.sfx.hitPost
+            : ((this.missToggle++ % 2 === 0) ? this.sfx.miss1 : this.sfx.miss2);
+        if (pick) {
+            pick.volume(isPost ? 0.92 : 0.85);
+            pick.play();
+        }
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
+    },
+
+    triggerAwayDominance: function(awayTeamId) {
+        this.init();
+        if (!this.isCrowdAudible() || this.isChanting) return;
+        this.isChanting = true;
+
+        const awaySrc = this.getChantSourceForTeam(awayTeamId, true);
+        const awayHowl = this._makeHowl([awaySrc], false, 0.92);
+        this.activeTempHowls.push(awayHowl);
+        const id = awayHowl.play();
+        if (awayHowl.stereo) awayHowl.stereo(0.42, id);
+
+        this.duckUntil = Date.now() + 12000;
+        if (typeof speak === 'function') {
+            speak("Ev sahibi takım geriye düştü ve koca stadyum sustu! Şu an köşedeki o %5'lik küçük deplasman grubunun hiç susmadan söylediği marşlar tüm stadyumda yankılanıyor! Ev sahibi takım kendi evinde adeta deplasmanı yaşıyor!");
+        }
+
+        this._addTimer(() => {
+            try { awayHowl.fade(0.92, 0.0, 1200); } catch (e) {}
+            this._addTimer(() => {
+                try { awayHowl.stop(); } catch (e) {}
+                this.isChanting = false;
+            }, 1300);
+        }, 11000);
+    },
+
+    triggerWelcomeToHell: function(homeTeamId) {
+        this.init();
+        if (!this.isCrowdAudible()) return;
+
+        if (typeof speak === 'function') {
+            speak("Takımlar tünelden çıkıyor... Ve stadyumda kulakları sağır eden bir desibel! Deplasman takımına resmen 'Cehenneme Hoş Geldiniz' diyorlar!");
+        }
+
+        const chantSrc = this.getChantSourceForTeam(homeTeamId, false);
+        const chantHowl = this._makeHowl([chantSrc, this.pesChants[0]], false, 0.95);
+        const drumsHowl = this._makeHowl(['sounds/pes_crowd/pes_ultras_drums.mp3'], true, 0.55);
+        const roarHowl = this._makeHowl(['sounds/pes_crowd/pes_goal_home_2.mp3'], false, 0.82);
+        const booHowl = this._makeHowl(['sounds/pes_crowd/pes_boo_1.mp3'], false, 0.55);
+
+        this.activeTempHowls.push(chantHowl, drumsHowl, roarHowl, booHowl);
+        this.isChanting = true;
+
+        this._addTimer(() => {
+            if (!this.isCrowdAudible() || (typeof gameActive !== 'undefined' && !gameActive)) {
+                this.isChanting = false;
+                return;
+            }
+            chantHowl.play();
+            drumsHowl.play();
+            roarHowl.play();
+            booHowl.play();
+
+            this._addTimer(() => {
+                try {
+                    chantHowl.fade(0.95, 0.0, 2200);
+                    drumsHowl.fade(0.55, 0.0, 2200);
+                } catch (e) {}
+                this._addTimer(() => {
+                    try { chantHowl.stop(); drumsHowl.stop(); roarHowl.stop(); booHowl.stop(); } catch (e) {}
+                    this.isChanting = false;
+                }, 2300);
+            }, 11500);
+        }, 800);
+    },
+
+    triggerBanter: function(awayTeamId, homeTeamId) {
+        this.init();
+        if (!this.isCrowdAudible() || this.isChanting) return;
+        this.isChanting = true;
+
+        const awaySrc = this.getChantSourceForTeam(awayTeamId, true);
+        const awayHowl = this._makeHowl([awaySrc], false, 0.65);
+        this.activeTempHowls.push(awayHowl);
+        const awayId = awayHowl.play();
+        if (awayHowl.stereo) awayHowl.stereo(0.78, awayId);
+
+        if (typeof speak === 'function') {
+            speak("Deplasman tribünü köşeden marş söylemeye çalışıyor...");
+        }
+
+        this._addTimer(() => {
+            if (!this.isCrowdAudible() || (typeof gameActive !== 'undefined' && !gameActive)) {
+                try { awayHowl.stop(); } catch (e) {}
+                this.isChanting = false;
+                return;
+            }
+
+            const homeBoo = this._makeHowl(['sounds/pes_crowd/pes_boo_1.mp3'], false, 0.98);
+            const homeChantSrc = this.getChantSourceForTeam(homeTeamId, false);
+            const homeChant = this._makeHowl([homeChantSrc, this.pesChants[1]], false, 0.82);
+            this.activeTempHowls.push(homeBoo, homeChant);
+
+            const booId = homeBoo.play();
+            if (homeBoo.stereo) homeBoo.stereo(0.0, booId);
+            try { awayHowl.fade(0.65, 0.06, 1500); } catch (e) {}
+
+            this._addTimer(() => {
+                if (this.isCrowdAudible() && (typeof gameActive === 'undefined' || gameActive)) {
+                    homeChant.play();
+                }
+            }, 1400);
+
+            if (typeof speak === 'function') {
+                speak("Ve anında muazzam bir ıslık! Ev sahibi tüm stadyumu inletip deplasman tarafını susturuyor!");
+            }
+
+            this._addTimer(() => {
+                try {
+                    awayHowl.stop();
+                    homeBoo.stop();
+                    homeChant.fade(0.82, 0.0, 1500);
+                } catch (e) {}
+                this._addTimer(() => {
+                    try { homeChant.stop(); } catch (e) {}
+                    this.isChanting = false;
+                }, 1600);
+            }, 8000);
+        }, 1500);
+    },
+
+    triggerPossessionReaction: function(team) {
+        if (!this.isCrowdAudible() || team === 'none') return;
+        if (team === 'home') {
+            this.possessionBoost = Math.max(this.possessionBoost, 0.58);
+        } else if (team === 'away') {
+            this.possessionBoost = Math.max(this.possessionBoost, 0.42);
+            if (Math.random() < 0.35) {
+                this.playJeer(0.5);
+            }
+        }
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
+    },
+
+    startChant: function(teamId) {
+        this.init();
+        if (!this.isCrowdAudible() || this.isChanting) return;
+        this.isChanting = true;
+
+        const src = this.getChantSourceForTeam(teamId, false);
+        this.chantAudio = this._makeHowl([src, this.pesChants[0]], false, 0.78);
+        this.chantAudio.play();
+
+        this._addTimer(() => {
+            if (this.chantAudio) {
+                try { this.chantAudio.fade(0.78, 0.0, 1800); } catch (e) {}
+                const ref = this.chantAudio;
+                this._addTimer(() => {
+                    try { ref.stop(); } catch (e) {}
+                    if (this.chantAudio === ref) this.chantAudio = null;
+                    this.isChanting = false;
+                }, 1900);
+            } else {
+                this.isChanting = false;
+            }
+        }, 13500);
+    },
+
     toggleMute: function() {
         this.isMuted = !this.isMuted;
-        let btn = document.getElementById('btn-mute');
+        const btn = document.getElementById('btn-mute');
         if (this.isMuted) {
-            this.stopAmbiance();
-            if (btn) btn.innerHTML = 'ğŸ”‡';
+            this.stopAllMatchAudio();
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-volume-mute" aria-hidden="true"></i>';
+                btn.setAttribute('aria-label', 'Stadyum Sesini Aç');
+                btn.title = 'Stadyum Sesini Aç';
+            }
         } else {
-            this.startAmbiance();
-            if (btn) btn.innerHTML = 'ğŸ”Š';
+            if (typeof gameActive !== 'undefined' && gameActive && !isPaused) {
+                this.startAmbiance();
+            }
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-volume-up" aria-hidden="true"></i>';
+                btn.setAttribute('aria-label', 'Stadyum Sesini Kapat');
+                btn.title = 'Stadyum Sesini Kapat';
+            }
         }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
+        if (typeof ball !== 'undefined' && ball) {
+            window.lastFrameVx = ball.vx;
+            window.lastFrameVy = ball.vy;
+        }
     }
 };
 // --- AUDIO MANAGER SONU ---
+
+// --- AKILLI MAÇ MOTORU (TACTICAL MATCH AI v2) ---
+window.TacticalMatchAI = {
+    clamp: function(v, mn, mx) {
+        return v < mn ? mn : (v > mx ? mx : v);
+    },
+
+    resetMatchState: function() {
+        window.awayFormation = "4-2-3-1";
+        window.awaySubsUsed = 0;
+        window.homeSubsUsed = 0;
+        window.matchMinute = 0;
+        window.consecutivePasses = 0;
+        window.matchStats = {
+            homePossFrames: 1,
+            awayPossFrames: 1,
+            homeShots: 0,
+            awayShots: 0,
+            homePasses: 0,
+            awayPasses: 0,
+            homeSaves: 0,
+            awaySaves: 0,
+            interceptions: 0,
+            homeXG: 0,
+            awayXG: 0
+        };
+    },
+
+    pointToSegmentInfo: function(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-4) return { dist: Math.hypot(px - x1, py - y1), t: 0, segLen: 0 };
+        let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+        t = this.clamp(t, 0, 1);
+        const projX = x1 + t * dx;
+        const projY = y1 + t * dy;
+        return { dist: Math.hypot(px - projX, py - projY), t: t, segLen: Math.sqrt(lenSq) };
+    },
+
+    getLaneInterceptionRisk: function(x1, y1, x2, y2, opponents, isAirborne) {
+        if (!opponents || !opponents.length) return 0;
+        let maxRisk = 0;
+        for (let i = 0; i < opponents.length; i++) {
+            const op = opponents[i];
+            if (!op || op.isRedCarded || op.x < -100) continue;
+            const info = this.pointToSegmentInfo(op.x, op.y, x1, y1, x2, y2);
+            if (info.t <= 0.06 || info.t >= 0.96) continue;
+            const corridor = 16 + info.segLen * info.t * 0.11;
+            if (info.dist < corridor) {
+                let r = 1.0 - (info.dist / corridor);
+                if (op.speed > 3.2) r *= 1.15;
+                if (isAirborne && info.t < 0.82) r *= 0.32;
+                if (r > maxRisk) maxRisk = r;
+            }
+        }
+        return this.clamp(maxRisk, 0, 1.25);
+    },
+
+    getSpaceScore: function(x, y, opponents) {
+        if (!opponents || !opponents.length) return 100;
+        let pressure = 0;
+        for (let i = 0; i < opponents.length; i++) {
+            const op = opponents[i];
+            if (!op || op.isRedCarded || op.x < -100) continue;
+            const d = Math.hypot(op.x - x, op.y - y);
+            if (d < 130) {
+                pressure += (130 - d) * 0.65;
+            }
+        }
+        return this.clamp(100 - pressure, 0, 100);
+    },
+
+    getOffsideLineX: function(attackingTeam) {
+        if (attackingTeam === 'home') {
+            const xs = (awayPlayers || []).filter(p => p && !p.isRedCarded && p.x > -100).map(p => p.x).sort((a, b) => b - a);
+            const secondLast = xs.length >= 2 ? xs[1] : 760;
+            return Math.max(400, ball ? ball.x : 400, secondLast);
+        } else {
+            const xs = (homePlayers || []).filter(p => p && !p.isRedCarded && p.x > -100).map(p => p.x).sort((a, b) => a - b);
+            const secondLast = xs.length >= 2 ? xs[1] : 40;
+            return Math.min(400, ball ? ball.x : 400, secondLast);
+        }
+    },
+
+    getUserDirectionHint: function() {
+        let dx = 0, dy = 0;
+        if (keys['ArrowRight']) dx += 1;
+        if (keys['ArrowLeft']) dx -= 1;
+        if (keys['ArrowDown']) dy += 1;
+        if (keys['ArrowUp']) dy -= 1;
+        const mag = Math.hypot(dx, dy);
+        if (mag < 0.01) return { dx: 0, dy: 0, active: false };
+        return { dx: dx / mag, dy: dy / mag, active: true };
+    },
+
+    findBestPassTarget: function(passer, teammates, opponents, teamType, dirHint) {
+        if (!passer || !teammates) return null;
+        const attackDir = (teamType === 'home') ? 1 : -1;
+        const goalX = (teamType === 'home') ? 800 : 0;
+        const offsideX = this.getOffsideLineX(teamType);
+        const isPlaymaker = (passer.tacticalRole === 'playmaker' || (passer.power || 70) >= 86);
+        let best = null;
+
+        for (let i = 0; i < teammates.length; i++) {
+            const t = teammates[i];
+            if (!t || t === passer || t.isRedCarded || t.x < -100 || (t.power !== undefined && t.power <= 0)) continue;
+            if (teamType === 'home') {
+                if (t.isBooedByOwnFans && window.CrowdForm === 4) continue;
+                if (t.isMessiah && passer.isJealous && Math.random() < 0.6) continue;
+            }
+            // Kaleciye geri pas sadece savunmada sıkışınca tercih edilsin
+            const isGK = (i === 0);
+            const rawDist = Math.hypot(t.x - passer.x, t.y - passer.y);
+            if (rawDist < 18) continue;
+
+            // Koşu yoluna (lead pass) hedefleme
+            const spaceAhead = this.getSpaceScore(t.x + attackDir * 38, t.y, opponents);
+            let leadShift = 0;
+            if (!isGK && spaceAhead > 48) {
+                leadShift = (t.tacticalRole === 'poacher' || i >= 8) ? 46 : 24;
+            }
+            let leadX = t.x + attackDir * leadShift;
+            let leadY = t.y;
+            if (teamType === 'home' && t.x <= offsideX + 6) {
+                leadX = Math.min(leadX, Math.max(t.x, offsideX - 4));
+            } else if (teamType === 'away' && t.x >= offsideX - 6) {
+                leadX = Math.max(leadX, Math.min(t.x, offsideX + 4));
+            }
+            leadX = this.clamp(leadX, 26, 774);
+            leadY = this.clamp(leadY, 26, 474);
+
+            // Ofsayttaki oyuncuya pas verme cezası
+            const isOffside = (teamType === 'home') ? (t.x > offsideX + 10 && t.x > passer.x + 5) : (t.x < offsideX - 10 && t.x < passer.x - 5);
+            const laneRisk = this.getLaneInterceptionRisk(passer.x, passer.y, leadX, leadY, opponents, false);
+            const space = this.getSpaceScore(leadX, leadY, opponents);
+            const progGain = (leadX - passer.x) * attackDir;
+            const distToGoal = Math.hypot(goalX - leadX, 250 - leadY);
+
+            let score = 0;
+            score += progGain * 0.30;
+            score += space * 0.58;
+            score -= laneRisk * (isPlaymaker ? 115 : 155);
+
+            // Mesafe dengesi (ideal 75..270px)
+            if (rawDist >= 65 && rawDist <= 275) score += 24;
+            else if (rawDist < 42) score -= 22;
+            else if (rawDist > 380) score -= (rawDist - 380) * 0.16;
+
+            // Ceza sahası içi boş arkadaş (Cutback / Al da at pası)
+            if (distToGoal < 165 && space > 52 && laneRisk < 0.5) {
+                score += 46;
+            }
+            if (isGK) score -= 55;
+            if (isOffside) score -= 180;
+
+            // Kullanıcı yön tuşu desteği (yönlü pas)
+            if (dirHint && dirHint.active) {
+                const vx = (t.x - passer.x) / rawDist;
+                const vy = (t.y - passer.y) / rawDist;
+                const dot = vx * dirHint.dx + vy * dirHint.dy;
+                score += dot * 82;
+            }
+
+            if (!best || score > best.score) {
+                let passType = 'short';
+                if (distToGoal < 165 && Math.abs(passer.x - goalX) < 175) passType = 'cutback';
+                else if (leadShift >= 40 && progGain > 55) passType = 'through';
+                else if (Math.abs(t.y - passer.y) > 195 && rawDist > 210) passType = 'switch';
+
+                const passSpeed = this.clamp(11.5 + rawDist * 0.028, 12.5, 20.5);
+                best = {
+                    target: t,
+                    leadX: leadX,
+                    leadY: leadY,
+                    score: score,
+                    laneRisk: laneRisk,
+                    space: space,
+                    dist: rawDist,
+                    type: passType,
+                    speed: passSpeed
+                };
+            }
+        }
+        return best;
+    },
+
+    pickSmartShotTarget: function(shooter, gk, opponents, teamType, dirHint, isFinesse) {
+        const goalX = (teamType === 'home') ? 800 : 0;
+        const dist = Math.hypot(goalX - shooter.x, 250 - shooter.y);
+        const gkY = (gk && gk.y !== undefined) ? gk.y : 250;
+
+        // Kalecinin kapattığı köşenin tersini seç veya ok tuşlarıyla nişan al
+        let aimY = (gkY >= 250) ? 212 : 288;
+        if (dirHint && dirHint.active && Math.abs(dirHint.dy) > 0.25) {
+            aimY = (dirHint.dy < 0) ? 210 : 290;
+        } else {
+            const topRisk = this.getLaneInterceptionRisk(shooter.x, shooter.y, goalX, 214, opponents, false);
+            const botRisk = this.getLaneInterceptionRisk(shooter.x, shooter.y, goalX, 286, opponents, false);
+            if (Math.abs(topRisk - botRisk) > 0.25) {
+                aimY = (topRisk < botRisk) ? 214 : 286;
+            }
+        }
+
+        const pwr = this.clamp(shooter.power || 72, 35, 99);
+        const stam = this.clamp(shooter.stamina !== undefined ? shooter.stamina : 85, 10, 120);
+        let closeDefs = 0;
+        if (opponents) {
+            for (let i = 0; i < opponents.length; i++) {
+                const op = opponents[i];
+                if (op && !op.isRedCarded && Math.hypot(op.x - shooter.x, op.y - shooter.y) < 46) closeDefs++;
+            }
+        }
+
+        // xG (Gol Beklentisi) ve açısal sapma hesabı
+        const angleFactor = this.clamp(1 - Math.abs(shooter.y - 250) / 265, 0.15, 1.0);
+        const distFactor = this.clamp(1 - (dist - 70) / 340, 0.06, 1.0);
+        let xg = distFactor * angleFactor * (0.45 + pwr / 160) * (closeDefs > 0 ? Math.pow(0.76, closeDefs) : 1.0);
+        xg = this.clamp(xg, 0.02, 0.88);
+
+        let scatter = (102 - pwr) * 0.0024 + (dist / 420) * 0.08 + closeDefs * 0.045;
+        if (stam < 40) scatter += (40 - stam) * 0.0025;
+        if (isFinesse) scatter *= 0.62;
+        if (window.currentWeather && window.currentWeather.type === 'rainy') scatter *= 1.12;
+        if (window.currentWeather && window.currentWeather.type === 'foggy' && dist > 200) scatter *= 1.22;
+        if (shooter.isTier3) scatter += 0.22;
+
+        let baseAngle = Math.atan2(aimY - shooter.y, goalX - shooter.x);
+        baseAngle += (Math.random() - 0.5) * 2 * scatter;
+
+        let speed = isFinesse ? (14 + pwr * 0.07) : (17.5 + pwr * 0.12);
+        if (dist > 220 && !isFinesse) speed += 2.2;
+        if (window.currentWeather && window.currentWeather.type === 'rainy') speed *= 1.06;
+        if (window.currentWeather && window.currentWeather.type === 'snowy') speed *= 0.92;
+
+        return {
+            angle: baseAngle,
+            speed: speed,
+            aimY: aimY,
+            xg: xg,
+            dist: dist,
+            closeDefs: closeDefs
+        };
+    },
+
+    pickBestSwitchTarget: function() {
+        if (!homePlayers || !homePlayers.length) return null;
+        let best = null;
+        let bestScore = -99999;
+        const defending = (ball.team === 'away');
+        for (let i = 1; i < homePlayers.length; i++) {
+            const p = homePlayers[i];
+            if (!p || p === activePlayer || p.isRedCarded || p.x < -100) continue;
+            if (p.isBooedByOwnFans && window.CrowdForm === 4) continue;
+            if (p.isMessiah && activePlayer && activePlayer.isJealous && Math.random() < 0.6) continue;
+            const d = Math.hypot(p.x - ball.x, p.y - ball.y);
+            let s = -d;
+            if (defending) {
+                // Savunmada top ile kalemiz (x=0) arasında duran oyuncuya öncelik ver
+                if (p.x <= ball.x + 28) s += 55;
+                else s -= 35;
+            }
+            if (s > bestScore) {
+                bestScore = s;
+                best = p;
+            }
+        }
+        return best;
+    },
+
+    getActiveCarrier: function(teamType) {
+        const roster = (teamType === 'home') ? homePlayers : awayPlayers;
+        if (!roster || !roster.length) return null;
+        if (teamType === 'home' && activePlayer && !activePlayer.isRedCarded) return activePlayer;
+        if (ball.carrier && roster.includes(ball.carrier) && !ball.carrier.isRedCarded && ball.carrier.x > -100) {
+            return ball.carrier;
+        }
+        let best = null, minD = Infinity;
+        for (let i = 0; i < roster.length; i++) {
+            const p = roster[i];
+            if (!p || p.isRedCarded || p.x < -100) continue;
+            const d = Math.hypot(p.x - ball.x, p.y - ball.y);
+            if (d < minD) { minD = d; best = p; }
+        }
+        ball.carrier = best;
+        return best;
+    },
+
+    updateBallCarrierBotAI: function(carrier, teamType, spd) {
+        if (!carrier || carrier.isRedCarded) return;
+        const now = Date.now();
+        const isAway = (teamType === 'away');
+        const attackDir = isAway ? -1 : 1;
+        const goalX = isAway ? 0 : 800;
+        const teammates = isAway ? awayPlayers : homePlayers;
+        const opponents = isAway ? homePlayers : awayPlayers;
+        const oppGK = opponents && opponents[0] ? opponents[0] : null;
+        const idx = teammates.indexOf(carrier);
+
+        ball.carrier = carrier;
+        ball.owner = { name: carrier.name, team: teamType, position: carrier.position };
+
+        // 1. Dribling: Rakip müdahalesinden kaçınma + rol tabanlı yönelim
+        let goalTargetX = isAway ? 75 : 725;
+        let goalTargetY = 250;
+        const pos = (carrier.position || "").toLowerCase();
+        if (carrier.tacticalRole === 'inside_forward') {
+            goalTargetX = isAway ? 120 : 680;
+            goalTargetY = 250;
+        } else if ((pos.includes('kanat') || pos.includes('açık') || pos.includes('bek')) && ((isAway && carrier.x > 195) || (!isAway && carrier.x < 605))) {
+            goalTargetY = (carrier.y < 250) ? 78 : 422;
+        } else if (idx === 0) {
+            goalTargetX = isAway ? 690 : 110;
+        }
+
+        let vx = goalTargetX - carrier.x;
+        let vy = goalTargetY - carrier.y;
+        const vMag = Math.hypot(vx, vy) || 1;
+        vx /= vMag; vy /= vMag;
+
+        let avoidX = 0, avoidY = 0, nearestDefDist = 999;
+        for (let i = 0; i < opponents.length; i++) {
+            const op = opponents[i];
+            if (!op || op.isRedCarded || op.x < -100) continue;
+            const dx = carrier.x - op.x;
+            const dy = carrier.y - op.y;
+            const d = Math.hypot(dx, dy);
+            if (d < nearestDefDist) nearestDefDist = d;
+            if (d > 0.1 && d < 68) {
+                const push = ((68 - d) / 68) * 1.15;
+                avoidX += (dx / d) * push;
+                avoidY += (dy / d) * push;
+            }
+        }
+
+        // Saha çizgilerinden taşmayı önle
+        if (carrier.y < 42) avoidY += 0.7;
+        if (carrier.y > 458) avoidY -= 0.7;
+
+        let moveX = vx + avoidX * 0.9;
+        let moveY = vy + avoidY * 0.9;
+        const mMag = Math.hypot(moveX, moveY) || 1;
+        moveX /= mMag; moveY /= mMag;
+
+        const dribbleSpd = spd * (idx === 0 ? 0.55 : 0.92);
+        carrier.x = this.clamp(carrier.x + moveX * dribbleSpd, 18, 782);
+        carrier.y = this.clamp(carrier.y + moveY * dribbleSpd, 18, 482);
+
+        ball.x = this.clamp(carrier.x + moveX * 9, 8, 792);
+        ball.y = this.clamp(carrier.y + moveY * 9, 8, 492);
+
+        // 2. Karar Mekanizması (Şut / Orta / Ara Pası / Güvenli Pas)
+        if (!carrier.nextBotDecisionAt) carrier.nextBotDecisionAt = now + 320;
+        if (!carrier.carryStartedAt) carrier.carryStartedAt = now;
+        if (now < carrier.nextBotDecisionAt) return;
+
+        const thinkDelay = this.clamp(580 - (carrier.power || 70) * 2.4, 290, 560);
+        carrier.nextBotDecisionAt = now + thinkDelay;
+
+        const psych = isAway ? (window.awayTeamPsychology || 'normal') : (window.teamPsychology || 'normal');
+        const distToGoal = Math.hypot(goalX - carrier.x, 250 - carrier.y);
+
+        // Kaleci topu ayağında tutmasın, hemen oyun kursun
+        if (idx === 0 && now - carrier.carryStartedAt > 420) {
+            const outlet = this.findBestPassTarget(carrier, teammates, opponents, teamType, null);
+            if (outlet) {
+                this.launchBotPass(carrier, outlet, teamType);
+                return;
+            }
+        }
+
+        // A) Akıllı Şut (xG Değerlendirmesi)
+        const canLongShot = ((carrier.power || 70) >= 83 || psych === 'berserk') && distToGoal < 285;
+        if (idx !== 0 && (distToGoal < 225 || canLongShot)) {
+            const shotPlan = this.pickSmartShotTarget(carrier, oppGK, opponents, teamType, null, distToGoal < 135);
+            const laneBlock = this.getLaneInterceptionRisk(carrier.x, carrier.y, goalX, shotPlan.aimY, opponents.slice(1), false);
+            const passAlt = this.findBestPassTarget(carrier, teammates, opponents, teamType, null);
+            const hasBetterCutback = passAlt && passAlt.type === 'cutback' && passAlt.space > 60 && laneBlock > 0.55;
+
+            if (!hasBetterCutback && (shotPlan.xg >= 0.13 || distToGoal < 140 || (psych === 'berserk' && distToGoal < 275 && laneBlock < 0.7))) {
+                this.launchBotShot(carrier, shotPlan, teamType);
+                return;
+            }
+        }
+
+        // B) Kanat Ortası (Ceza sahasında forvet varsa havadan kes)
+        const inWideFinalThird = isAway ? (carrier.x < 215 && (carrier.y < 120 || carrier.y > 380)) : (carrier.x > 585 && (carrier.y < 120 || carrier.y > 380));
+        if (idx !== 0 && inWideFinalThird) {
+            const boxTarget = teammates.find((t, ti) => ti > 0 && t !== carrier && !t.isRedCarded && ((isAway && t.x < 235) || (!isAway && t.x > 565)) && t.y > 145 && t.y < 355);
+            if (boxTarget && Math.random() < 0.68) {
+                this.launchBotCross(carrier, boxTarget, teamType);
+                return;
+            }
+        }
+
+        // C) Akıllı Pas / Ara Pası / Oyun Kurma
+        const bestPass = this.findBestPassTarget(carrier, teammates, opponents, teamType, null);
+        const heldMs = now - carrier.carryStartedAt;
+        const underPressure = nearestDefDist < 48;
+        const carrySpace = this.getSpaceScore(carrier.x + attackDir * 42, carrier.y, opponents);
+
+        if (bestPass) {
+            const shouldPass =
+                (underPressure && bestPass.laneRisk < 0.68) ||
+                (bestPass.type === 'cutback' && bestPass.laneRisk < 0.52) ||
+                (bestPass.type === 'through' && bestPass.score > 42 && bestPass.laneRisk < 0.55) ||
+                (bestPass.score > carrySpace * 0.72 + 18) ||
+                (heldMs > 1650 && bestPass.laneRisk < 0.62);
+
+            if (shouldPass) {
+                this.launchBotPass(carrier, bestPass, teamType);
+                return;
+            }
+        }
+    },
+
+    launchBotPass: function(carrier, plan, teamType) {
+        let angle = Math.atan2(plan.leadY - carrier.y, plan.leadX - carrier.x);
+        if (carrier.isTier3) angle += (Math.random() - 0.5) * 0.28;
+        const spd = carrier.isTier3 ? plan.speed * 0.86 : plan.speed;
+
+        ball.vx = Math.cos(angle) * spd;
+        ball.vy = Math.sin(angle) * spd;
+        ball.team = 'none';
+        ball.carrier = null;
+        ball.owner = null;
+        ball.intendedReceiver = plan.target;
+        ball.lastPassTeam = teamType;
+        ball.lastPasserObj = carrier;
+        ball.passCooldown = Date.now() + 340;
+        carrier.carryStartedAt = 0;
+
+        if (plan.target) plan.target.carryStartedAt = Date.now();
+        window.consecutivePasses = (window.lastCompletedPassTeam === teamType) ? ((window.consecutivePasses || 0) + 1) : 1;
+        window.lastCompletedPassTeam = teamType;
+
+        if (window.matchStats) {
+            if (teamType === 'home') window.matchStats.homePasses++;
+            else window.matchStats.awayPasses++;
+        }
+        if (window.audioEngine && window.audioEngine.playKickSound) window.audioEngine.playKickSound();
+        if (window.announcerBrain && window.announcerBrain.onPass) {
+            window.announcerBrain.onPass(carrier, plan.target, plan.dist > 230);
+        }
+    },
+
+    launchBotCross: function(carrier, boxTarget, teamType) {
+        const goalBiasX = (teamType === 'away') ? Math.max(78, boxTarget.x - 22) : Math.min(722, boxTarget.x + 22);
+        const targetY = this.clamp(boxTarget.y + (250 - boxTarget.y) * 0.25, 185, 315);
+        const dist = Math.hypot(goalBiasX - carrier.x, targetY - carrier.y);
+        const angle = Math.atan2(targetY - carrier.y, goalBiasX - carrier.x);
+        const crossSpd = this.clamp(11 + dist * 0.025, 11.5, 16.5);
+
+        ball.vx = Math.cos(angle) * crossSpd;
+        ball.vy = Math.sin(angle) * crossSpd;
+        ball.isAirborne = true;
+        ball.airborneUntil = Date.now() + 1450;
+        ball.crossTargetTeam = teamType;
+        ball.intendedReceiver = boxTarget;
+        ball.lastPassTeam = teamType;
+        ball.lastPasserObj = carrier;
+        ball.team = 'none';
+        ball.carrier = null;
+        ball.owner = null;
+        ball.passCooldown = Date.now() + 360;
+        carrier.carryStartedAt = 0;
+
+        if (window.audioEngine && window.audioEngine.playKickSound) window.audioEngine.playKickSound();
+        if (typeof speak === 'function' && Math.random() < 0.55) {
+            speak(carrier.name + " kanattan ceza sahasına tehlikeli bir orta kesti!");
+        }
+    },
+
+    launchBotShot: function(carrier, shotPlan, teamType) {
+        ball.vx = Math.cos(shotPlan.angle) * shotPlan.speed;
+        ball.vy = Math.sin(shotPlan.angle) * shotPlan.speed;
+        ball.shotOriginX = carrier.x;
+        ball.lastShotTeam = teamType;
+        ball.lastShooterObj = carrier;
+        ball.intendedReceiver = null;
+        ball.lastPassTeam = null;
+        ball.team = 'none';
+        ball.carrier = null;
+        ball.owner = null;
+        ball.passCooldown = Date.now() + 420;
+        carrier.carryStartedAt = 0;
+
+        if (window.matchStats) {
+            if (teamType === 'home') {
+                window.matchStats.homeShots++;
+                window.matchStats.homeXG += shotPlan.xg;
+            } else {
+                window.matchStats.awayShots++;
+                window.matchStats.awayXG += shotPlan.xg;
+            }
+        }
+        if (window.audioEngine && window.audioEngine.playKickSound) window.audioEngine.playKickSound();
+        if (window.announcerBrain && window.announcerBrain.onShot) {
+            window.announcerBrain.onShot(carrier, shotPlan.dist > 205);
+        } else if (typeof speak === 'function') {
+            speak(carrier.name + " kaleyi yokladı!");
+        }
+    },
+
+    computeGoalkeeperTarget: function(gk, teamType, base_x) {
+        const isHome = (teamType === 'home');
+        const goalX = isHome ? 14 : 786;
+        const goalY = 250;
+
+        if (gk.penaltyDiveTarget) {
+            if (ball.x > 750 || ball.x < 50 || ball.team !== 'none') gk.penaltyDiveTarget = null;
+            else return { x: base_x, y: this.clamp(gk.penaltyDiveTarget, 198, 302) };
+        }
+
+        // Kale merkezi ile top arasındaki açıyı ikiye bölen (bisector) pozisyon alma
+        const dx = ball.x - goalX;
+        const dy = ball.y - goalY;
+        const dist = Math.hypot(dx, dy) || 1;
+        const threat = isHome ? this.clamp(1 - ball.x / 460, 0, 1) : this.clamp((ball.x - 340) / 460, 0, 1);
+        let stepOut = 22 + threat * 26;
+
+        // Sweeper keeper 1'e 1 pozisyonda açıyı daraltmak için çıkar
+        const oneOnOne = isHome ? (ball.team === 'away' && ball.x < 210) : (ball.team === 'home' && ball.x > 590);
+        if (oneOnOne && (gk.tacticalRole === 'sweeper_keeper' || gk.tacticalRole === 'aggressive')) {
+            stepOut = Math.min(82, dist * 0.45);
+        }
+
+        let tx = goalX + (dx / dist) * stepOut;
+        let ty = goalY + (dy / dist) * Math.min(48, stepOut * 0.95);
+        tx = isHome ? this.clamp(tx, 26, 105) : this.clamp(tx, 695, 774);
+        ty = this.clamp(ty, 202, 298);
+        return { x: tx, y: ty };
+    },
+
+    computeOutfieldTarget: function(p, idx, teamType, base_x, base_y, coordsX, teamArray, oppArray) {
+        const isHome = (teamType === 'home');
+        const attackDir = isHome ? 1 : -1;
+        const oppTeam = isHome ? 'away' : 'home';
+        const psych = isHome ? (window.teamPsychology || 'normal') : (window.awayTeamPsychology || 'normal');
+
+        // 1. Pası alacak hedef oyuncu veya boş topa en yakın oyuncu direkt topa koşar
+        if (ball.team === 'none') {
+            if (ball.intendedReceiver === p) {
+                return { x: this.clamp(ball.x + ball.vx * 3, 20, 780), y: this.clamp(ball.y + ball.vy * 3, 20, 480) };
+            }
+            let closest = null, minD = Infinity;
+            for (let i = 1; i < teamArray.length; i++) {
+                const tm = teamArray[i];
+                if (!tm || tm.isRedCarded || tm.x < -100) continue;
+                const d = Math.hypot(tm.x - ball.x, tm.y - ball.y);
+                if (d < minD) { minD = d; closest = tm; }
+            }
+            if (closest === p && minD < 230) {
+                return { x: ball.x, y: ball.y };
+            }
+        }
+
+        // Mentalite kayması
+        let mentalityShift = 0;
+        if (psych === 'park_the_bus') mentalityShift = -65 * attackDir;
+        else if (psych === 'motivated') mentalityShift = 28 * attackDir;
+        else if (psych === 'berserk') mentalityShift = 75 * attackDir;
+
+        // 2. Takım Topa Sahipse: Pas Üçgenleri + Ofsayt Bilinçli Koşular + Kanat Bindirmesi
+        if (ball.team === teamType) {
+            const attackShift = (isHome ? (105 + (ball.x - 400) * 0.30) : (-105 + (ball.x - 400) * 0.30)) + mentalityShift;
+            let tx = base_x + attackShift * (0.45 + coordsX * 0.75);
+            let ty = base_y + (ball.y - 250) * 0.18;
+
+            const carrier = (isHome && activePlayer) ? activePlayer : (ball.carrier || null);
+            const offsideX = this.getOffsideLineX(teamType);
+
+            if (carrier && carrier !== p) {
+                // En yakın 2 orta saha/bek pas üçgeni (destek açısı) oluşturur
+                const supporters = teamArray.slice(1).filter(tm => tm && tm !== carrier && !tm.isRedCarded && tm.x > -100)
+                    .sort((a, b) => Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
+
+                if (p === supporters[0] || p === supporters[1]) {
+                    const angleSign = (p === supporters[0]) ? -1 : 1;
+                    const supportX = carrier.x + attackDir * (p === supporters[0] ? 75 : -45);
+                    const supportY = this.clamp(carrier.y + angleSign * 92, 48, 452);
+                    tx = tx * 0.35 + supportX * 0.65;
+                    ty = ty * 0.35 + supportY * 0.65;
+                }
+            }
+
+            // İleri uç oyuncuları ofsayt çizgisiyle uyumlu savunma arkası koşusu atar
+            if (idx >= 8 || p.tacticalRole === 'poacher' || p.tacticalRole === 'inside_forward') {
+                const wave = Math.sin(Date.now() / 550 + idx * 1.7) * 22;
+                if (isHome) {
+                    const shoulder = Math.min(760, offsideX - 6);
+                    if (strikerRunActive && p === currentStriker) tx = shoulder;
+                    else tx = Math.min(tx + 32, shoulder);
+                } else {
+                    const shoulder = Math.max(40, offsideX + 6);
+                    tx = Math.max(tx - 32, shoulder);
+                }
+                ty = this.clamp(ty + wave, 55, 445);
+            }
+
+            if (p.tacticalRole === 'false_9') tx -= attackDir * 52;
+            return { x: this.clamp(tx, 28, 772), y: this.clamp(ty, 28, 472) };
+        }
+
+        // 3. Top Rakipteyse: Kompakt Alan Savunması + Kademeli Pres + Pas Gölgesi (Cover Shadow)
+        const defShift = (isHome ? (-85 + (ball.x - 400) * 0.32) : (85 + (ball.x - 400) * 0.32)) + mentalityShift * 0.65;
+        let tx = base_x + defShift;
+        let ty = base_y + (ball.y - 250) * 0.28;
+
+        const isDefender = (idx >= 1 && idx <= 4);
+        if (isDefender) {
+            // Savunma dörtlüsü ofsayt ve kademe çizgisini birlikte korur
+            if (isHome) tx = this.clamp(tx, 72, Math.max(120, Math.min(360, ball.x - 42)));
+            else tx = this.clamp(tx, Math.min(680, Math.max(440, ball.x + 42)), 728);
+        }
+
+        // Kademeli Pres: Sadece topa en yakın 1 oyuncu basar, 2. oyuncu en tehlikeli pas kanalını kapatır
+        const pressPool = teamArray.slice(1).filter(tm => tm && !tm.isRedCarded && !tm.isUserControlled && tm.x > -100)
+            .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y));
+
+        const ballInDangerZone = isHome ? (ball.x < 290) : (ball.x > 510);
+        const allowDefPress = ballInDangerZone || psych === 'berserk';
+
+        const primaryPresser = pressPool.find(tm => allowDefPress || teamArray.indexOf(tm) > 4) || pressPool[0];
+        const coverShadowPlayer = pressPool.find(tm => tm !== primaryPresser && teamArray.indexOf(tm) > 3);
+
+        if (p === primaryPresser) {
+            // Top ile kendi kalemiz arasına girerek pres yap
+            tx = ball.x - attackDir * 14;
+            ty = ball.y;
+        } else if (p === coverShadowPlayer && oppArray) {
+            // Rakibin en yakın pas opsiyonu ile topun arasına gir (Cover Shadow)
+            let oppReceiver = null, bestD = Infinity;
+            for (let i = 1; i < oppArray.length; i++) {
+                const op = oppArray[i];
+                if (!op || op.isRedCarded || op.x < -100) continue;
+                const d = Math.hypot(op.x - ball.x, op.y - ball.y);
+                if (d > 28 && d < bestD) { bestD = d; oppReceiver = op; }
+            }
+            if (oppReceiver) {
+                tx = (ball.x * 0.58 + oppReceiver.x * 0.42);
+                ty = (ball.y * 0.58 + oppReceiver.y * 0.42);
+            }
+        }
+
+        return { x: this.clamp(tx, 26, 774), y: this.clamp(ty, 26, 474) };
+    },
+
+    stepBallInteractions: function() {
+        if (ball.team !== 'none') return;
+        const now = Date.now();
+        if (now <= (ball.passCooldown || 0)) return;
+
+        // A) Havadan gelen ortalara otomatik kafa vuruşu (Deplasman veya boş ev sahibi forveti)
+        if (ball.isAirborne && ball.crossTargetTeam) {
+            const attackers = (ball.crossTargetTeam === 'away') ? awayPlayers : homePlayers;
+            const oppGK = (ball.crossTargetTeam === 'away') ? homePlayers[0] : awayPlayers[0];
+            for (let i = 1; i < attackers.length; i++) {
+                const att = attackers[i];
+                if (!att || att.isRedCarded || att.x < -100) continue;
+                if (ball.crossTargetTeam === 'home' && att === activePlayer) continue; // Kullanıcı D tuşuyla da vurabilir ama çok yakınsa tamamlar
+                const inBox = (ball.crossTargetTeam === 'away') ? (att.x < 215) : (att.x > 585);
+                if (inBox && Math.hypot(att.x - ball.x, att.y - ball.y) < 22) {
+                    ball.isAirborne = false;
+                    ball.crossTargetTeam = null;
+                    const shotPlan = this.pickSmartShotTarget(att, oppGK, null, (attackers === homePlayers ? 'home' : 'away'), null, false);
+                    ball.vx = Math.cos(shotPlan.angle) * 19.5;
+                    ball.vy = Math.sin(shotPlan.angle) * 19.5;
+                    ball.isHeaderShot = true;
+                    ball.lastShotTeam = (attackers === homePlayers) ? 'home' : 'away';
+                    ball.lastShooterObj = att;
+                    if (attackers === homePlayers) lastShooter = att;
+                    ball.passCooldown = now + 420;
+                    if (window.audioEngine && window.audioEngine.playKickSound) window.audioEngine.playKickSound();
+                    if (window.announcerBrain && window.announcerBrain.onHeader) window.announcerBrain.onHeader(att);
+                    return;
+                }
+            }
+        }
+
+        // B) Pas Arası (Interception) Motoru
+        if (ball.lastPassTeam && (Math.abs(ball.vx) > 2.2 || Math.abs(ball.vy) > 2.2)) {
+            const defTeam = (ball.lastPassTeam === 'home') ? 'away' : 'home';
+            const defenders = (defTeam === 'home') ? homePlayers : awayPlayers;
+            for (let i = 1; i < defenders.length; i++) {
+                const def = defenders[i];
+                if (!def || def.isRedCarded || def.isStunned || def.x < -100) continue;
+                if (ball.isAirborne && (def.power || 70) < 82) continue;
+                if (Math.hypot(def.x - ball.x, def.y - ball.y) < 15.5) {
+                    ball.isAirborne = false;
+                    ball.team = defTeam;
+                    ball.intendedReceiver = null;
+                    ball.lastPassTeam = null;
+                    ball.passCooldown = now + 320;
+                    window.consecutivePasses = 0;
+                    if (window.matchStats) window.matchStats.interceptions++;
+
+                    if (defTeam === 'home') {
+                        if (activePlayer) activePlayer.isUserControlled = false;
+                        def.isUserControlled = true;
+                        activePlayer = def;
+                        ball.carrier = def;
+                        ball.owner = { name: def.name, team: 'home', position: def.position };
+                    } else {
+                        ball.carrier = def;
+                        def.carryStartedAt = now;
+                        def.nextBotDecisionAt = now + 320;
+                        ball.owner = { name: def.name, team: 'away', position: def.position };
+                    }
+                    if (window.announcerBrain && window.announcerBrain.onIntercept) {
+                        window.announcerBrain.onIntercept(def);
+                    }
+                    return;
+                }
+            }
+        }
+
+        // C) Gerçek Kaleci Kurtarış & Çelme Fiziği (Ev ve Deplasman Kalecileri)
+        this.tryGoalkeeperSave(homePlayers && homePlayers[0], 'home');
+        if (ball.team === 'none') {
+            this.tryGoalkeeperSave(awayPlayers && awayPlayers[0], 'away');
+        }
+    },
+
+    tryGoalkeeperSave: function(gk, gkTeam) {
+        if (!gk || gk.isRedCarded) return;
+        const isHomeGK = (gkTeam === 'home');
+        const approaching = isHomeGK
+            ? (ball.x < 64 && ball.x > 4 && ball.vx < -3.5 && ball.y > 186 && ball.y < 314)
+            : (ball.x > 736 && ball.x < 796 && ball.vx > 3.5 && ball.y > 186 && ball.y < 314);
+        if (!approaching) return;
+        if (ball.lastGkCheckAt && Date.now() - ball.lastGkCheckAt < 420) return;
+        ball.lastGkCheckAt = Date.now();
+
+        const gkPower = this.clamp(gk.power || 74, 40, 99);
+        const reach = 21 + (gkPower - 50) * 0.38;
+        const yGap = Math.abs(ball.y - gk.y);
+        if (yGap > reach) return; // Köşeye giden mükemmel şuta uzanamadı!
+
+        const shotSpd = Math.hypot(ball.vx, ball.vy);
+        let saveChance = 0.72 + (gkPower - 70) * 0.008 - (shotSpd - 16) * 0.022 - (yGap / reach) * 0.25;
+        if (ball.isBicycleKick || ball.isChipShot || ball.isFreeKickShot) saveChance -= 0.24;
+        if (ball.isPanenka && yGap < 16) saveChance = 0.92;
+        if (window.currentWeather && window.currentWeather.type === 'rainy') saveChance -= 0.06;
+        saveChance = this.clamp(saveChance, 0.14, 0.88);
+
+        if (Math.random() > saveChance) return; // Top kalecinin parmaklarının ucundan ağlara gidiyor!
+
+        // Kurtarış gerçekleşti!
+        gk.y = this.clamp(ball.y, 200, 300);
+        if (window.matchStats) {
+            if (isHomeGK) window.matchStats.homeSaves++;
+            else window.matchStats.awaySaves++;
+        }
+
+        const roll = Math.random();
+        const wetBall = window.currentWeather && (window.currentWeather.type === 'rainy' || window.currentWeather.type === 'snowy');
+        const catchLimit = (shotSpd < 19.5 && !wetBall) ? 0.50 : 0.24;
+
+        if (!isHomeGK && typeof lastShooter !== 'undefined' && lastShooter === homePlayers[10]) {
+            if (typeof handleStrikerMiss === 'function') handleStrikerMiss('save');
+        }
+
+        if (roll < catchLimit) {
+            // 1. Kaleci topu iki hamlede kontrol etti (Clean Catch)
+            ball.vx = 0; ball.vy = 0;
+            ball.isAirborne = false;
+            ball.team = gkTeam;
+            ball.carrier = gk;
+            ball.owner = { name: gk.name, team: gkTeam, position: gk.position };
+            ball.passCooldown = Date.now() + 450;
+            gk.carryStartedAt = Date.now();
+            gk.nextBotDecisionAt = Date.now() + 550;
+
+            if (isHomeGK) {
+                if (activePlayer) activePlayer.isUserControlled = false;
+                gk.isUserControlled = true;
+                activePlayer = gk;
+                if (window.AudioManager) window.AudioManager.playCheer(0.65);
+                if (typeof speak === 'function') speak(gk.name + " harika uzandı ve topu kucağında kontrol etti!");
+            } else {
+                if (window.AudioManager) window.AudioManager.playMiss(false);
+                if (typeof speak === 'function') speak("Rakip kaleci " + gk.name + " gole izin vermedi, topu kontrol ediyor!");
+            }
+        } else if (roll < 0.76) {
+            // 2. Kaleci parmaklarının ucuyla kornere çeldi
+            ball.vx = 0; ball.vy = 0;
+            ball.isAirborne = false;
+            ball.x = isHomeGK ? 6 : 794;
+            ball.y = (ball.y < 250) ? 10 : 490;
+            if (typeof isGameHalted !== 'undefined') {
+                isGameHalted = true;
+                window.pendingPenalty = false;
+                gameHaltTimer = Date.now() + 3000;
+                haltReason = isHomeGK ? "KORNER (DEPLASMAN)" : "KORNER";
+            }
+            if (isHomeGK && window.AudioManager) window.AudioManager.playCheer(0.7);
+            else if (!isHomeGK && window.AudioManager) window.AudioManager.playMiss(true);
+            if (typeof speak === 'function') speak(gk.name + " müthiş bir refleksle topu kornere çeldi!");
+        } else {
+            // 3. Kaleciden seken top (Rebound / Karambol)
+            ball.x = isHomeGK ? 66 : 734;
+            ball.vx = -ball.vx * 0.46;
+            ball.vy = ((ball.y < 250) ? -1 : 1) * (4 + Math.random() * 5);
+            ball.passCooldown = Date.now() + 260;
+            window.isReboundActive = true;
+            window.reboundTimer = Date.now() + 4000;
+            if (typeof speak === 'function') speak(gk.name + " çıkardı ama top ceza sahası içine sekti! Büyük tehlike!");
+        }
+    }
+};
+window.TacticalMatchAI.resetMatchState();
+// --- AKILLI MAÇ MOTORU SONU ---
 
 // game2.js - Tamamen Baştan Yazılmış Gelişmiş Futbol Motoru (Aşama 1-20)
 
@@ -563,8 +1744,13 @@ function initGame() {
     }
     
     // Sesleri başlat
+    if (window.audioEngine && window.audioEngine.stopRainSound) {
+        window.audioEngine.stopRainSound();
+        if (w.type === 'rainy' && window.audioEngine.playRainSound) window.audioEngine.playRainSound();
+    }
     if (window.AudioManager) {
         window.AudioManager.init();
+        window.AudioManager.stopAllMatchAudio();
         window.AudioManager.startAmbiance();
         
         // Seremoni: İstiklal Marşı'nı çal (Geçici olarak devre dışı bırakıldı - hızlı başlatma için)
@@ -766,6 +1952,8 @@ function initGame() {
         starting11 = homeRoster.slice(0, 11);
         window.homeBenchPlayers = homeRoster.slice(11).map(p => JSON.parse(JSON.stringify(p)));
     }
+    window.awayBenchPlayers = awayRoster.slice(11).map(p => JSON.parse(JSON.stringify(p)));
+    if (window.TacticalMatchAI) window.TacticalMatchAI.resetMatchState();
     
     // --- YENİ: DERBİ KONTROLÜ ---
     if (typeof drawInterval !== 'undefined') clearInterval(drawInterval);
@@ -1020,7 +2208,10 @@ function initGame() {
                         awayPlayers.forEach(p => { p.x = p.targetX; p.y = p.targetY; p.speed = p.baseSpeed; });
                     }
                     if (msg.action === 'start') {
-                        window.isPreMatch = false; 
+                        window.isPreMatch = false;
+                        if (window.AudioManager && window.AudioManager.playKickoffWhistle) {
+                            window.AudioManager.playKickoffWhistle();
+                        }
                     }
                 }, msg.t);
             });
@@ -1050,46 +2241,92 @@ function initGame() {
     }
 }
 
-// AŞAMA 32: Rakip Bot Menajer Yapay Zekası
+// AŞAMA 32: Rakip Bot Menajer Yapay Zekası (Adaptif Formasyon & Akıllı Oyuncu Değişikliği)
 let isBotManagerAnnounced = false;
 function processOpponentManager() {
-    if (timeLeft > 70) return; // İlk 20 dakika taktik değişmez
-    
-    // Eğer deplasman takımı gerideyse (Rakip takım bizden az gol attıysa)
-    if (window.enemyScore < window.playerScore) {
-        if (timeLeft < 25 && window.awayTeamPsychology !== 'berserk') {
-            window.awayTeamPsychology = 'berserk';
-            if(!isBotManagerAnnounced && typeof speak === 'function') {
-                speak("Rakip takımın teknik direktörü çıldırdı! Tüm takımı hücuma yolluyor, defans diye bir şey kalmadı. Taktik berserk!");
-                if(typeof announcerText !== 'undefined') announcerText.textContent = "Rakip Teknik Direktör Taktiği 'Berserk' (Gözü Dönmüş) Olarak Değiştirdi!";
-                isBotManagerAnnounced = true;
+    if (timeLeft > 75) return;
+
+    const diff = (window.enemyScore || 0) - (window.playerScore || 0);
+
+    // 1. Dinamik Formasyon ve Mentalite Adaptasyonu
+    if (diff < 0) {
+        if (timeLeft < 24) {
+            if (window.awayTeamPsychology !== 'berserk' || window.awayFormation !== '3-4-3') {
+                window.awayTeamPsychology = 'berserk';
+                window.awayFormation = '3-4-3';
+                if (!isBotManagerAnnounced && typeof speak === 'function') {
+                    speak("Rakip teknik direktör tüm riskleri aldı! Üç dört üç dizilişine geçip tam saha baskı emri verdi!");
+                    if (typeof announcerText !== 'undefined') announcerText.textContent = "RAKİP TAKTİK: 3-4-3 TAM SAHA BASKI!";
+                    isBotManagerAnnounced = true;
+                }
             }
-        } else if (timeLeft >= 25 && window.awayTeamPsychology !== 'chaos') {
-            window.awayTeamPsychology = 'chaos';
+        } else {
+            window.awayTeamPsychology = 'motivated';
+            window.awayFormation = '4-3-3';
         }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    } 
-    // Eğer deplasman takımı öndeyse
-    else if (window.enemyScore > window.playerScore) {
-        if (timeLeft < 30 && window.awayTeamPsychology !== 'park_the_bus') {
-            window.awayTeamPsychology = 'park_the_bus';
-            if(!isBotManagerAnnounced && typeof speak === 'function') {
-                speak("Rakip takım tamamen geri çekiliyor. Teknik direktör otobüsü kalenin önüne çekti. İnanılmaz bir savunma göreceğiz.");
-                if(typeof announcerText !== 'undefined') announcerText.textContent = "Rakip Teknik Direktör Taktiği 'Otobüs Çek' Olarak Değiştirdi!";
-                isBotManagerAnnounced = true;
+    } else if (diff > 0) {
+        if (timeLeft < 32) {
+            if (window.awayTeamPsychology !== 'park_the_bus' || window.awayFormation !== '5-4-1') {
+                window.awayTeamPsychology = 'park_the_bus';
+                window.awayFormation = '5-4-1';
+                if (!isBotManagerAnnounced && typeof speak === 'function') {
+                    speak("Rakip teknik direktör skoru korumak için beş dört bir katı savunma dizilişine geçti!");
+                    if (typeof announcerText !== 'undefined') announcerText.textContent = "RAKİP TAKTİK: 5-4-1 KATI SAVUNMA!";
+                    isBotManagerAnnounced = true;
+                }
             }
+        } else {
+            window.awayTeamPsychology = 'normal';
+            window.awayFormation = (diff >= 2) ? '4-1-4-1' : '4-2-3-1';
         }
-        window.lastFrameVx = ball.vx;
-        window.lastFrameVy = ball.vy;
-    }
-    // Beraberlik durumu
-    else {
+    } else {
         if (window.awayTeamPsychology === 'park_the_bus' || window.awayTeamPsychology === 'berserk') {
-            window.awayTeamPsychology = 'normal'; // Skoru eşitlediyse taktiği normale çevir
-            isBotManagerAnnounced = false; // Anons sıfırlanır
+            window.awayTeamPsychology = 'normal';
+            isBotManagerAnnounced = false;
+        }
+        window.awayFormation = '4-2-3-1';
+    }
+
+    // 2. Rakip Menajer Akıllı Oyuncu Değişikliği (Yorulan veya Sarı Kartlı Oyuncular)
+    window.awaySubsUsed = window.awaySubsUsed || 0;
+    if (timeLeft <= 58 && timeLeft >= 6 && window.awaySubsUsed < 5 && typeof awayPlayers !== 'undefined') {
+        let subOutIdx = -1;
+        let worstScore = 999;
+        for (let i = 1; i < awayPlayers.length; i++) {
+            const ap = awayPlayers[i];
+            if (!ap || ap.isRedCarded) continue;
+            const eff = (ap.stamina !== undefined ? ap.stamina : 80) - (ap.hasYellowCard && timeLeft < 40 ? 22 : 0) - (ap.isInjured ? 50 : 0);
+            if (eff < 42 && eff < worstScore) {
+                worstScore = eff;
+                subOutIdx = i;
+            }
+        }
+        if (subOutIdx !== -1) {
+            const outP = awayPlayers[subOutIdx];
+            window.awaySubsUsed++;
+            if (window.awayBenchPlayers && window.awayBenchPlayers.length > 0) {
+                window.awayBenchPlayers.sort((a, b) => (b.power || 65) - (a.power || 65));
+                const inP = window.awayBenchPlayers.shift();
+                outP.name = inP.name || outP.name;
+                outP.power = inP.power || Math.max(68, outP.power);
+                outP.basePower = outP.power;
+                outP.baseSpeed = Math.max(2.9, inP.speed || 3.2);
+                outP.speed = outP.baseSpeed;
+                outP.tacticalRole = inP.tacticalRole || outP.tacticalRole;
+            } else {
+                outP.speed = Math.max(2.9, outP.baseSpeed || 3.1);
+            }
+            outP.stamina = 100;
+            outP.isInjured = false;
+            outP.isStunned = false;
+            outP.hasYellowCard = false;
+            if (typeof speak === 'function') {
+                speak("Rakip kulübeden hamle geldi: taze kan " + outP.name + " sahada!");
+            }
         }
     }
+    window.lastFrameVx = ball.vx;
+    window.lastFrameVy = ball.vy;
 }
 
 function handleStrikerMiss(reason = 'save') {
@@ -1145,7 +2382,7 @@ function handleStrikerMiss(reason = 'save') {
         
     // AŞAMA 64: Bireysel Rehabilitasyon
     if (Math.random() < 0.40) {
-        if(window.AudioManager && window.AudioManager.cheer) window.AudioManager.cheer.play().catch(e=>{});
+        if (window.AudioManager) window.AudioManager.playCheer(0.8);
         strikerConfidence = 100;
         if(typeof speak === 'function') speak("Stadyum homurdanmak yerine oyuncuyu ayakta alkışlıyor! Hata yapma korkusu tamamen silindi, forvet yeniden doğdu!");
     } else {
@@ -1243,7 +2480,7 @@ function triggerRandomMatchEvent() {
             ball.vx = Math.cos(angle) * 12; ball.vy = Math.sin(angle) * 12;
             ball.isAirborne = true; ball.airborneUntil = Date.now() + 2500;
             ball.team = 'none';
-            if(window.audioEngine) window.audioEngine.playGoalSound();
+            if(window.audioEngine) window.audioEngine.playKickSound();
             let cT = null; let minD = Infinity;
             homePlayers.forEach(p => {
                 let d = Math.sqrt(Math.pow(p.x-650,2)+Math.pow(p.y-250,2));
@@ -1262,21 +2499,21 @@ function triggerRandomMatchEvent() {
 }
 
 function switchPlayerManual() {
-    let closestTeammate = null;
-    let minD = Infinity;
-    homePlayers.forEach(p => {
-        if (p !== activePlayer && !(p.isBooedByOwnFans && window.CrowdForm === 4) && !(p.isMessiah && typeof activePlayer !== 'undefined' && activePlayer.isJealous && Math.random() < 0.6)) { // Sadece Form 4'te ambargo uygulanır
-            let dx = p.x - ball.x;
-            let dy = p.y - ball.y;
-            let d = Math.sqrt(dx*dx + dy*dy);
-            if (d < minD) { minD = d; closestTeammate = p; }
-        }
-    });
-    if (closestTeammate) {
-        if(activePlayer) activePlayer.isUserControlled = false;
-        closestTeammate.isUserControlled = true;
-        activePlayer = closestTeammate;
-        if(typeof speak === 'function') speak(activePlayer.name + " kontrolünüzde.");
+    let bestTeammate = window.TacticalMatchAI ? window.TacticalMatchAI.pickBestSwitchTarget() : null;
+    if (!bestTeammate) {
+        let minD = Infinity;
+        homePlayers.forEach(p => {
+            if (p !== activePlayer && !p.isRedCarded) {
+                let d = Math.hypot(p.x - ball.x, p.y - ball.y);
+                if (d < minD) { minD = d; bestTeammate = p; }
+            }
+        });
+    }
+    if (bestTeammate) {
+        if (activePlayer) activePlayer.isUserControlled = false;
+        bestTeammate.isUserControlled = true;
+        activePlayer = bestTeammate;
+        if (typeof speak === 'function') speak(activePlayer.name + " kontrolünüzde.");
     }
 }
 
@@ -1307,102 +2544,113 @@ function executePass() {
 
 function doPassLogic() {
     if (typeof isGameHalted !== 'undefined' && isGameHalted) return;
-    
-    // Asist takibi için pası vereni kaydet
+    if (!activePlayer) return;
+
     window.lastPasser = activePlayer;
-    
-        // AŞAMA 76: Form 2 Taktiksel Homurdanma
-        if (window.CrowdForm === 2 && activePlayer.x < 300 && ball.team === 'home' && Math.random() < 0.3) {
-            if (window.AudioManager) {
-                let boo = new Audio('sounds/boo.ogg'); boo.volume = 0.3; boo.play().catch(e=>{});
-            }
-        }
-        if (activePlayer.x > 650) {
-        let targetX = 800;
-        let isGoal = Math.random() < 0.5;
-        let targetY = isGoal ? 250 : (Math.random() < 0.5 ? 100 : 400);
-        let dx = targetX - activePlayer.x;
-        let dy = targetY - activePlayer.y;
-        let angle = Math.atan2(dy, dx);
-        
-        ball.vx = Math.cos(angle) * 8;
-        ball.vy = Math.sin(angle) * 8;
-        ball.passCooldown = Date.now() + 500;
-        ball.team = 'none';
-        
-        if(typeof speak === 'function') {
-            if(isGoal) {
-                speak("Kaleciyle karşı karşıya, aklını kullandı, köşeye yavaşça plaseyi bıraktı!");
-            } else {
-                speak("İnanılmaz! Kaleciyle karşı karşıya çok şık düşündü ama top yavaşça direğin dibinden auta süzüldü!");
-            }
-        }
-        return;
-    }
-    
-    let closestTeammate = null;
-    if (strikerRunActive && currentStriker) {
-        closestTeammate = currentStriker;
-    } else {
-        let minD = Infinity;
-        homePlayers.forEach(p => {
-            if (p !== activePlayer && !(p.isBooedByOwnFans && window.CrowdForm === 4) && !(p.isMessiah && typeof activePlayer !== 'undefined' && activePlayer.isJealous && Math.random() < 0.6)) { // Sadece Form 4'te ambargo uygulanır
-                let dx = p.x - activePlayer.x;
-                let dy = p.y - activePlayer.y;
-                let d = Math.sqrt(dx*dx + dy*dy);
-                if (d < minD) { minD = d; closestTeammate = p; }
-            }
-        });
+
+    // AŞAMA 76: Form 2 Taktiksel Homurdanma
+    if (window.CrowdForm === 2 && activePlayer.x < 300 && ball.team === 'home' && Math.random() < 0.3) {
+        if (window.AudioManager) window.AudioManager.playJeer(0.45);
     }
 
-    if (closestTeammate) {
-        let targetX = closestTeammate.x;
-        let targetY = closestTeammate.y;
-        
-        let passSpeed = 15;
-        if (strikerRunActive && currentStriker === closestTeammate) {
-            targetX += 100;
-            passSpeed = 20;
-            if(typeof speak === 'function') speak("Mükemmel bir ara pası!");
+    const ai = window.TacticalMatchAI;
+    const dirHint = ai ? ai.getUserDirectionHint() : { dx: 0, dy: 0, active: false };
+    const plan = ai ? ai.findBestPassTarget(activePlayer, homePlayers, awayPlayers, 'home', dirHint) : null;
+
+    // Ceza sahası içinde (x > 665): Boşta takım arkadaşı varsa "Al da at" cutback pası ver, yoksa kalecinin açısına göre akıllı plase bırak!
+    if (activePlayer.x > 665) {
+        const wantsBackOrSquarePass = plan && ((dirHint.active && dirHint.dx < 0.35) || (plan.type === 'cutback' && plan.space > 55 && plan.laneRisk < 0.48));
+        if (!wantsBackOrSquarePass) {
+            lastShooter = activePlayer;
+            ball.shotOriginX = activePlayer.x;
+            const finesse = ai ? ai.pickSmartShotTarget(activePlayer, awayPlayers[0], awayPlayers, 'home', dirHint, true) : { angle: 0, speed: 15, xg: 0.4 };
+            ball.vx = Math.cos(finesse.angle) * finesse.speed;
+            ball.vy = Math.sin(finesse.angle) * finesse.speed;
+            ball.lastShotTeam = 'home';
+            ball.lastShooterObj = activePlayer;
+            ball.intendedReceiver = null;
+            ball.lastPassTeam = null;
+            ball.owner = null;
+            ball.carrier = null;
+            ball.passCooldown = Date.now() + 420;
+            ball.team = 'none';
+            if (window.matchStats) {
+                window.matchStats.homeShots++;
+                window.matchStats.homeXG += finesse.xg;
+            }
+            if (window.audioEngine) window.audioEngine.playKickSound();
+            if (typeof speak === 'function') speak("Kaleciyle karşı karşıya, köşeyi gördü ve yerden ince bir plase bıraktı!");
+            return;
+        }
+    }
+
+    let chosen = plan ? plan.target : null;
+    let targetX = plan ? plan.leadX : 0;
+    let targetY = plan ? plan.leadY : 0;
+    let passSpeed = plan ? plan.speed : 15;
+
+    if (strikerRunActive && currentStriker && !currentStriker.isRedCarded) {
+        chosen = currentStriker;
+        const offX = ai ? ai.getOffsideLineX('home') : 740;
+        targetX = Math.min(768, Math.max(currentStriker.x + 65, offX - 4));
+        targetY = currentStriker.y;
+        passSpeed = 19.5;
+    }
+
+    if (chosen) {
+        if (strikerRunActive && currentStriker === chosen) {
+            if (typeof speak === 'function') speak("Savunma arkasına mükemmel bir ara pası!");
             strikerRunActive = false;
-        } else {
-            if(typeof speak === 'function') {
-                if (teamPsychology === 'showboating') { let msgs = [
-    "Oley!",
-    "Stadyum tek yürek oldu: Oley!",
-    "Pas yapıldıkça tribünlerden Oley sesleri yükseliyor!",
-    "Müthiş bir keyif var tribünlerde, her başarılı pasta Oley çekiliyor."
-];
-speak(msgs[Math.floor(Math.random() * msgs.length)]); }
-                else speak("Kısa pasını verdi.");
+        } else if (typeof speak === 'function') {
+            if (teamPsychology === 'showboating') {
+                if (window.AudioManager && window.AudioManager.playOley) window.AudioManager.playOley(0.0);
+                let msgs = [
+                    "Oley!",
+                    "Stadyum tek yürek oldu: Oley!",
+                    "Pas yapıldıkça tribünlerden Oley sesleri yükseliyor!",
+                    "Müthiş bir keyif var tribünlerde, her başarılı pasta Oley çekiliyor."
+                ];
+                speak(msgs[Math.floor(Math.random() * msgs.length)]);
+            } else if (plan && plan.type === 'cutback') {
+                speak("Ceza sahasına yerden harika kesti!");
+            } else if (plan && plan.type === 'through') {
+                speak("Koşu yoluna akıl dolu bir pas!");
+            } else if (plan && plan.type === 'switch') {
+                speak("Oyunu ters kanada harika açtı!");
+            } else {
+                speak("Pasını aktardı.");
             }
         }
 
-        let dx = targetX - activePlayer.x;
-        let dy = targetY - activePlayer.y;
-        let angle = Math.atan2(dy, dx);
-        
+        let angle = Math.atan2(targetY - activePlayer.y, targetX - activePlayer.x);
         if (activePlayer.isTier3) {
-            angle += (Math.random() - 0.5) * 0.8; // Ciddi sapma
-            passSpeed *= 0.7; // Güçsüz pas
-            
-            // AŞAMA 41: SPİKER YORUMU
+            angle += (Math.random() - 0.5) * 0.45;
+            passSpeed *= 0.8;
             if (Math.random() < 0.2 && !activePlayer.tier3CommentaryDone) {
                 activePlayer.tier3CommentaryDone = true;
-                if(typeof speak === 'function') speak("Yine çok bekledi, panikle çıkarttığı o zayıf pas hiçbir işe yaramadı!");
+                if (typeof speak === 'function') speak("Yine çok bekledi, panikle çıkarttığı pas zayıf kaldı!");
             }
         }
-        
+
         ball.vx = Math.cos(angle) * passSpeed;
         ball.vy = Math.sin(angle) * passSpeed;
-        ball.passCooldown = Date.now() + 500;
+        ball.intendedReceiver = chosen;
+        ball.lastPassTeam = 'home';
+        ball.lastPasserObj = activePlayer;
+        ball.owner = null;
+        ball.carrier = null;
+        ball.passCooldown = Date.now() + 360;
         ball.team = 'none';
-        
-        if(window.audioEngine) window.audioEngine.playGoalSound();
-        
+
+        window.consecutivePasses = (window.lastCompletedPassTeam === 'home') ? ((window.consecutivePasses || 0) + 1) : 1;
+        window.lastCompletedPassTeam = 'home';
+        if (window.matchStats) window.matchStats.homePasses++;
+
+        if (window.audioEngine) window.audioEngine.playKickSound();
+
         activePlayer.isUserControlled = false;
-        closestTeammate.isUserControlled = true;
-        activePlayer = closestTeammate;
+        chosen.isUserControlled = true;
+        activePlayer = chosen;
     }
 }
 
@@ -1426,36 +2674,76 @@ function executeShot() {
 
 function doShotLogic() {
     if (typeof isGameHalted !== 'undefined' && isGameHalted) return;
+    if (!activePlayer) return;
+
+    const ai = window.TacticalMatchAI;
+    const dirHint = ai ? ai.getUserDirectionHint() : { dx: 0, dy: 0, active: false };
+
+    // Kendi yarı sahamızdan W tuşu: Akıllı Kontratak Uzun Top / Degaj!
+    if (activePlayer.x < 360 && !window.isFreeKickZone && !window.isPenaltyKick) {
+        if (activePlayer.isTier3 && activePlayer.x < 180 && Math.random() < 0.015) {
+            let panicAngle = Math.PI + (Math.random() - 0.5) * 0.4;
+            ball.vx = Math.cos(panicAngle) * 14;
+            ball.vy = Math.sin(panicAngle) * 14;
+            ball.lastShotTeam = 'home';
+            ball.passCooldown = Date.now() + 420;
+            ball.team = 'none';
+            ball.owner = null; ball.carrier = null;
+            if (typeof speak === 'function') speak("Defansta büyük panik! Topu uzaklaştırmak isterken ters bir vuruş geldi!");
+            if (window.audioEngine) window.audioEngine.playKickSound();
+            return;
+        }
+        let forwardTarget = homePlayers.slice(1).filter(p => p && !p.isRedCarded && p !== activePlayer)
+            .sort((a, b) => b.x - a.x)[0];
+        if (forwardTarget) {
+            const offX = ai ? ai.getOffsideLineX('home') : 720;
+            const tx = Math.min(760, Math.max(forwardTarget.x + 55, offX - 5));
+            const ty = forwardTarget.y;
+            const ang = Math.atan2(ty - activePlayer.y, tx - activePlayer.x);
+            ball.vx = Math.cos(ang) * 19.5;
+            ball.vy = Math.sin(ang) * 19.5;
+            ball.isAirborne = true;
+            ball.airborneUntil = Date.now() + 1250;
+            ball.intendedReceiver = forwardTarget;
+            ball.lastPassTeam = 'home';
+            ball.lastPasserObj = activePlayer;
+            ball.owner = null; ball.carrier = null;
+            ball.passCooldown = Date.now() + 400;
+            ball.team = 'none';
+            window.isCounterAttack = true;
+            window.counterAttackTimer = Date.now() + 6000;
+            activePlayer.isUserControlled = false;
+            forwardTarget.isUserControlled = true;
+            activePlayer = forwardTarget;
+            if (window.audioEngine) window.audioEngine.playKickSound();
+            if (typeof speak === 'function') speak("Savunmadan ileri uca harika bir uzun top! Kontratak şansı!");
+            return;
+        }
+    }
+
     lastShooter = activePlayer;
-    ball.shotOriginX = activePlayer.x; // Füze kontrolü için
-    
+    ball.shotOriginX = activePlayer.x;
+    ball.lastShotTeam = 'home';
+    ball.lastShooterObj = activePlayer;
+    ball.intendedReceiver = null;
+    ball.lastPassTeam = null;
+
     if (activePlayer.isJubileeMatch) {
-        if(typeof announcerText !== 'undefined') announcerText.textContent = activePlayer.name + " veda maçında kaleyi yokluyor! Harika bir an...";
+        if (typeof announcerText !== 'undefined') announcerText.textContent = activePlayer.name + " veda maçında kaleyi yokluyor! Harika bir an...";
     }
-    
-    let targetX = 800; 
-    let targetY = 250;
-    let dx = targetX - activePlayer.x;
-    let dy = targetY - activePlayer.y;
-    let angle = Math.atan2(dy, dx);
-    
-    if (activePlayer.isTier3) {
-        angle += (Math.random() - 0.5) * 1.0; // Korkunç şut sapması
-    }
-    
+
+    const shotPlan = ai
+        ? ai.pickSmartShotTarget(activePlayer, awayPlayers[0], awayPlayers, 'home', dirHint, false)
+        : { angle: Math.atan2(250 - activePlayer.y, 800 - activePlayer.x), speed: 24, xg: 0.25, aimY: 250 };
+    let angle = shotPlan.angle;
+    let shotSpeed = shotPlan.speed;
+
     // AŞAMA 52: Frikik Şutu Kontrolü
     if (window.isFreeKickZone && Date.now() < window.freeKickTimer) {
         ball.isFreeKickShot = true;
-        window.isFreeKickZone = false; // Sadece ilk şut frikiktir
+        window.isFreeKickZone = false;
     } else {
         ball.isFreeKickShot = false;
-    }
-
-    // AŞAMA 53: Ters Vuruş (Kendi Kalesine) Şansı
-    if (activePlayer.x < 300 && Math.random() < 0.05) {
-        angle = Math.PI + (Math.random() - 0.5) * 0.5; // Kendi kalemize doğru
-        let shotSpeed = 15;
-        if(typeof speak === 'function') speak("Defansta büyük panik! Topu uzaklaştırmak isterken ters bir vuruş geldi!");
     }
 
     if (window.isCornerKickZone && Date.now() < window.cornerKickTimer) {
@@ -1465,85 +2753,78 @@ function doShotLogic() {
         ball.isOlympicGoalShot = false;
     }
 
-    
-        // AŞAMA 76: Form 2 Taktiksel Homurdanma
-        if (window.CrowdForm === 2 && activePlayer.x < 300 && ball.team === 'home' && Math.random() < 0.3) {
-            if (window.AudioManager) {
-                let boo = new Audio('sounds/boo.ogg'); boo.volume = 0.3; boo.play().catch(e=>{});
-            }
-        }
-        if (activePlayer.x > 650) {
-        let shotSpeed = activePlayer.isTier3 ? 20 : 30;
-        
+    // AŞAMA 76: Form 2 Taktiksel Homurdanma
+    if (window.CrowdForm === 2 && activePlayer.x < 300 && ball.team === 'home' && Math.random() < 0.3) {
+        if (window.AudioManager) window.AudioManager.playJeer(0.45);
+    }
+
+    if (activePlayer.x > 640) {
         if (window.isPenaltyKick && Date.now() < window.penaltyTimer) {
             if (activePlayer.power >= 85 && Math.random() < 0.3) {
                 ball.isPanenka = true;
-                shotSpeed = 8; // Çok yavaş
+                shotSpeed = 9;
             }
             window.isPenaltyKick = false;
         } else {
             ball.isPanenka = false;
         }
-        
-        // AŞAMA 54: İmkansız Açı (Zero-Angle) Kontrolü
-        if (activePlayer.x > 750 && (activePlayer.y < 120 || activePlayer.y > 380)) {
-            ball.isZeroAngleShot = true;
-        } else {
-            ball.isZeroAngleShot = false;
-        }
 
-        // AŞAMA 55: Topuk Golü (Backheel Strike) Kontrolü
-        let defendersNearby = typeof awayPlayers !== 'undefined' ? awayPlayers.filter(p => Math.sqrt(Math.pow(p.x - activePlayer.x, 2) + Math.pow(p.y - activePlayer.y, 2)) < 50).length : 0;
-        if (activePlayer.power >= 85 && activePlayer.x > 700 && defendersNearby >= 2 && Math.random() < 0.3) {
+        ball.isZeroAngleShot = (activePlayer.x > 750 && (activePlayer.y < 120 || activePlayer.y > 380));
+
+        let defendersNearby = typeof awayPlayers !== 'undefined' ? awayPlayers.filter(p => Math.hypot(p.x - activePlayer.x, p.y - activePlayer.y) < 50).length : 0;
+        if (activePlayer.power >= 85 && activePlayer.x > 700 && defendersNearby >= 2 && Math.random() < 0.28) {
             ball.isBackheelShot = true;
-            shotSpeed = 15; // Topuk pası çok sert olmaz
+            shotSpeed = 15.5;
         } else {
             ball.isBackheelShot = false;
         }
 
-        // AŞAMA 48: Aşırtma Şut (Chip Shot) İhtimali
-        if (activePlayer.power >= 85 && activePlayer.x > 720 && Math.random() < 0.4) {
+        const gkOut = awayPlayers[0] && awayPlayers[0].x < 744;
+        if (activePlayer.power >= 84 && activePlayer.x > 690 && (gkOut || Math.random() < 0.25)) {
             ball.isChipShot = true;
-            shotSpeed = 12; // Aşırtma zarif ve yavaştır
+            shotSpeed = 13;
         } else {
             ball.isChipShot = false;
         }
-        
-        // AŞAMA 45: Ritmik Alkış Buff'ı
+
         if (window.isRhythmicClapping) {
-            angle *= 0.5; // Şut hedefini düzeltir (isabet)
-            shotSpeed *= 1.2; // Hızı %20 artırır
+            const idealAngle = Math.atan2(shotPlan.aimY - activePlayer.y, 800 - activePlayer.x);
+            angle = angle * 0.45 + idealAngle * 0.55;
+            shotSpeed *= 1.15;
         }
-        
+
         ball.vx = Math.cos(angle) * shotSpeed;
         ball.vy = Math.sin(angle) * shotSpeed;
-        if(typeof speak === 'function') {
+        if (typeof speak === 'function') {
             let msgs = [
-                "Mükemmel bir plase! Adeta örümcek ağlarını aldı!",
-                "Kaleciyi çaresiz bırakan efsanevi bir füzeyle ağları deldi!",
-                "Akıl dolu bir ayak içi vuruşu, iğne deliğinden geçirdi!"
+                "Köşeyi gördü ve çok sert vurdu!",
+                "Kalecinin uzanamayacağı noktaya nefis bir vuruş çıkardı!",
+                "Ceza sahasından akıl dolu bir bitiriş denemesi!"
             ];
             speak(msgs[Math.floor(Math.random() * msgs.length)]);
         }
     } else {
-        let shotSpeed = activePlayer.isTier3 ? 15 : 22;
-        
         if (window.isRhythmicClapping) {
-            angle *= 0.5;
-            shotSpeed *= 1.2;
+            const idealAngle = Math.atan2(shotPlan.aimY - activePlayer.y, 800 - activePlayer.x);
+            angle = angle * 0.5 + idealAngle * 0.5;
+            shotSpeed *= 1.14;
         }
-        
         ball.vx = Math.cos(angle) * shotSpeed;
         ball.vy = Math.sin(angle) * shotSpeed;
-        if(typeof speak === 'function') {
-            if (activePlayer.x < 500) speak("Savunma arkasına uzun bir pas denemesi!");
-            else speak("Sert bir şut!");
+        if (typeof speak === 'function') {
+            speak(activePlayer.x < 520 ? "Uzak mesafeden müthiş bir füze denemesi!" : "Yay üzerinden sert bir şut!");
         }
     }
-    
-    ball.passCooldown = Date.now() + 500;
+
+    if (window.matchStats) {
+        window.matchStats.homeShots++;
+        window.matchStats.homeXG += shotPlan.xg;
+    }
+    ball.owner = null;
+    ball.carrier = null;
+    ball.passCooldown = Date.now() + 420;
     ball.team = 'none';
-    if(window.audioEngine) window.audioEngine.playGoalSound();
+    if (window.audioEngine) window.audioEngine.playKickSound();
 }
 
 function executeHeader() {
@@ -1551,9 +2832,13 @@ function executeHeader() {
     if (ball.isAirborne && activePlayer) {
         ball.isAirborne = false;
         lastShooter = activePlayer;
-        let targetX = 800; let targetY = 250;
+        ball.lastShotTeam = 'home';
+        ball.lastShooterObj = activePlayer;
+        let gkY = (awayPlayers && awayPlayers[0]) ? awayPlayers[0].y : 250;
+        let targetX = 800; let targetY = (gkY >= 250) ? 214 : 286;
         let dx = targetX - ball.x; let dy = targetY - ball.y;
         let angle = Math.atan2(dy, dx);
+        if (window.matchStats) { window.matchStats.homeShots++; window.matchStats.homeXG += 0.28; }
         
         // AŞAMA 49: Röveşata
         if (activePlayer.power >= 80 && Math.random() < 0.3) {
@@ -1573,7 +2858,7 @@ function executeHeader() {
         }
         
         ball.team = 'none';
-        if(window.audioEngine) window.audioEngine.playGoalSound();
+        if(window.audioEngine) window.audioEngine.playKickSound();
     }
 }
 
@@ -1645,30 +2930,38 @@ window.addEventListener('keydown', (e) => {
     // --- GÖRME ENGELLİ ERİŞİLEBİLİRLİK KISAYOLLARI ---
     if (gameActive && !isPaused) {
         if (e.key === 'm' || e.key === 'M') {
-            let msg = "Durum: Sizin takım " + window.playerScore + ", Rakip takım " + window.enemyScore + ". Dakika " + (90 - Math.floor(timeLeft)) + ".";
-            if(typeof speak === 'function') speak(msg);
-            if(typeof announcerText !== 'undefined') announcerText.textContent = msg;
+            let st = window.matchStats || { homePossFrames: 1, awayPossFrames: 1, homeShots: 0, awayShots: 0 };
+            let poss = Math.round((st.homePossFrames / Math.max(1, st.homePossFrames + st.awayPossFrames)) * 100);
+            let msg = "Durum: Sizin takım " + window.playerScore + ", Rakip " + window.enemyScore + ". Dakika " + (90 - Math.floor(timeLeft)) + ". Topla oynama yüzde " + poss + ". Şutlar: Biz " + st.homeShots + ", Rakip " + st.awayShots + ". Dizilişimiz " + (window.currentFormation || "4-4-2") + ".";
+            if (typeof speak === 'function') speak(msg, true);
+            if (typeof announcerText !== 'undefined') announcerText.textContent = msg;
             return;
         }
-        if ((e.key === 'b' || e.key === 'B') && e.target === document.body) { // Space tuşu tarayıcıyı kaydırmasın ve sadece maç ekranındayken çalışsın
+        if ((e.key === 'b' || e.key === 'B') && e.target === document.body) {
             e.preventDefault();
+            let zoneStr = ball.x > 550 ? "rakip yarı sahada" : (ball.x < 250 ? "kendi yarı sahamızda" : "orta sahada");
             let msg = "";
             if (ball.owner) {
                 let teamStr = (ball.owner.team === 'home') ? "Bizim takımdan" : "Rakip takımdan";
-                msg = "Top " + teamStr + " " + ball.owner.name + " isimli oyuncuda.";
+                msg = "Top " + zoneStr + ", " + teamStr + " " + ball.owner.name + " ayağında.";
             } else {
-                let p = window.playerScore > window.enemyScore ? "Öndeyiz." : (window.playerScore < window.enemyScore ? "Gerideyiz." : "Beraberlik.");
-                msg = "Top boşta. " + p;
+                msg = "Top " + zoneStr + " boşta ilerliyor.";
             }
-            if(typeof speak === 'function') speak(msg);
-            if(typeof announcerText !== 'undefined') announcerText.textContent = msg;
+            if (typeof speak === 'function') speak(msg, true);
+            if (typeof announcerText !== 'undefined') announcerText.textContent = msg;
             return;
         }
         if (e.key === 'c' || e.key === 'C') {
             if (activePlayer) {
                 let dist = Math.floor(Math.hypot(800 - activePlayer.x, 250 - activePlayer.y) / 10);
-                let z = window.lastAnnouncedZone || "Bilinmeyen Bölge";
-                let msg = "Oyuncu: " + activePlayer.name + ". " + z + " Kaleye mesafe: " + dist + " metre.";
+                let stam = Math.round(activePlayer.stamina !== undefined ? activePlayer.stamina : 100);
+                let z = window.lastAnnouncedZone || "Orta bölge";
+                let passHint = "";
+                if (ball.team === 'home' && window.TacticalMatchAI) {
+                    let bestP = window.TacticalMatchAI.findBestPassTarget(activePlayer, homePlayers, awayPlayers, 'home', { dx: 0, dy: 0, active: false });
+                    if (bestP && bestP.target) passHint = " En uygun pas: " + bestP.target.name + ".";
+                }
+                let msg = "Oyuncu: " + activePlayer.name + ", kondisyon yüzde " + stam + ". " + z + ", kaleye " + dist + " metre." + passHint;
                 if (typeof speak === 'function') speak(msg, true);
                 if (typeof announcerText !== 'undefined') announcerText.textContent = msg;
             }
@@ -1683,11 +2976,11 @@ window.addEventListener('keydown', (e) => {
             let pmsg = "Oyun duraklatıldı. Menüde gezinmek için yukarı aşağı okları kullanın. Seçili: " + pauseMenuOptions[selectedPauseIndex];
             if(typeof speak === 'function') speak(pmsg);
             announcerText.textContent = pmsg;
-            if(window.audioEngine && window.audioEngine.masterGain) window.audioEngine.masterGain.gain.value = 0.1;
+            if(window.AudioManager && window.AudioManager.onPauseChange) window.AudioManager.onPauseChange(true);
         } else if (isPaused && e.key === 'Escape') {
             isPaused = false;
             if(typeof speak === 'function') speak("Menü kapatıldı, maç devam ediyor.");
-            if(window.audioEngine && window.audioEngine.masterGain) window.audioEngine.masterGain.gain.value = 1.0;
+            if(window.AudioManager && window.AudioManager.onPauseChange) window.AudioManager.onPauseChange(false);
         }
         return;
     }
@@ -1703,32 +2996,71 @@ window.addEventListener('keydown', (e) => {
             if (selectedPauseIndex === 0) {
                 isPaused = false;
                 if(typeof speak === 'function') speak("Kaldığımız yerden devam ediyoruz.");
-                if(window.audioEngine && window.audioEngine.masterGain) window.audioEngine.masterGain.gain.value = 1.0;
+                if(window.AudioManager && window.AudioManager.onPauseChange) window.AudioManager.onPauseChange(false);
             } else if (selectedPauseIndex === 1) {
-                let tactics = ["4-3-3 Ofansif", "5-3-2 Defansif", "3-5-2 Ortasaha Baskın", "4-4-2 Klasik", "5-5-0 Otobüs", "5-4-1 Katı Defans", "5-2-3 Kontra Atak"];
-                let t = tactics[Math.floor(Math.random() * tactics.length)];
+                const tacticList = [
+                    { code: "4-3-3", label: "4-3-3 Ofansif Kanat", psych: "motivated" },
+                    { code: "4-2-3-1", label: "4-2-3-1 Dengeli Pas", psych: "normal" },
+                    { code: "3-5-2", label: "3-5-2 Orta Saha Baskın", psych: "motivated" },
+                    { code: "4-4-2", label: "4-4-2 Klasik", psych: "normal" },
+                    { code: "3-4-3", label: "3-4-3 Tam Saha Hücum", psych: "berserk" },
+                    { code: "5-3-2", label: "5-3-2 Kontratak", psych: "normal" },
+                    { code: "5-4-1", label: "5-4-1 Katı Defans", psych: "park_the_bus" }
+                ];
+                let curIdx = tacticList.findIndex(x => x.code === (window.currentFormation || "4-4-2"));
+                let nextTac = tacticList[(curIdx + 1) % tacticList.length];
+                window.currentFormation = nextTac.code;
+                window.teamPsychology = nextTac.psych;
+                teamPsychology = nextTac.psych;
                 homePlayers.forEach(p => {
-                    p.y += (Math.random() - 0.5) * 100;
-                    if(p.y < 50) p.y = 50; if(p.y > 450) p.y = 450;
-                    
-                    // AŞAMA 36: Taktiksel Adaptasyon
-                    if (!p.isWorldClass) {
-                        p.isStunned = true; // Sıradan oyuncular sistemi kurana kadar afallar
-                        setTimeout(() => { if(p) p.isStunned = false; }, 2000);
+                    if (!p.isWorldClass && !p.isRedCarded) {
+                        p.isStunned = true;
+                        setTimeout(() => { if (p) p.isStunned = false; }, 900);
                     }
                 });
-                if(typeof speak === 'function') speak("Taktik " + t + " oldu. Dünya yıldızları anında adapte olurken sıradan oyuncular bocalıyor!");
-                announcerText.textContent = "Taktik değişti, yıldızlar hemen adapte oldu!";
+                if (typeof speak === 'function') speak("Yeni taktik dizilişimiz " + nextTac.label + " olarak ayarlandı!");
+                announcerText.textContent = "TAKTİK GÜNCELLENDİ: " + nextTac.label.toUpperCase();
             } else if (selectedPauseIndex === 2) {
-                if (activePlayer) {
-                    activePlayer.speed = 3.5; 
-                    activePlayer.stamina = 100; 
-                    activePlayer.isStunned = false;
-                    if(typeof speak === 'function') speak("Oyuncu değişikliği yapıldı! Oyuna giren taze kanın enerjisi tam, yorgun defansın arasından fişek gibi geçecek!");
+                window.homeSubsUsed = window.homeSubsUsed || 0;
+                if (window.homeSubsUsed >= 5) {
+                    if (typeof speak === 'function') speak("Beş oyuncu değişikliği hakkımızın tamamını kullandık patron!");
+                } else {
+                    // En yorgun veya kartlı saha içi oyuncusunu bul
+                    let targetOut = activePlayer;
+                    let minEff = 999;
+                    for (let i = 1; i < homePlayers.length; i++) {
+                        let hp = homePlayers[i];
+                        if (!hp || hp.isRedCarded) continue;
+                        let eff = (hp.stamina !== undefined ? hp.stamina : 80) - (hp.isInjured ? 60 : 0) - (hp.hasYellowCard ? 15 : 0);
+                        if (eff < minEff) { minEff = eff; targetOut = hp; }
+                    }
+                    if (targetOut) {
+                        let oldName = targetOut.name;
+                        window.homeSubsUsed++;
+                        if (window.homeBenchPlayers && window.homeBenchPlayers.length > 0) {
+                            window.homeBenchPlayers.sort((a, b) => (b.power || 70) - (a.power || 70));
+                            let subIn = window.homeBenchPlayers.shift();
+                            targetOut.name = subIn.name || targetOut.name;
+                            targetOut.id = subIn.id || targetOut.id;
+                            targetOut.power = subIn.power || Math.max(72, targetOut.power);
+                            targetOut.basePower = targetOut.power;
+                            targetOut.baseSpeed = Math.max(3.1, subIn.speed || 3.4);
+                            targetOut.speed = targetOut.baseSpeed;
+                            targetOut.tacticalRole = subIn.tacticalRole || targetOut.tacticalRole;
+                        } else {
+                            targetOut.speed = Math.max(3.3, targetOut.baseSpeed || 3.3);
+                        }
+                        targetOut.stamina = 100;
+                        targetOut.isInjured = false;
+                        targetOut.isStunned = false;
+                        targetOut.hasYellowCard = false;
+                        if (typeof speak === 'function') speak("Oyuncu değişikliği: Yorulan " + oldName + " kenara geldi, " + targetOut.name + " taze enerjiyle oyunda! Kalan değişiklik hakkı: " + (5 - window.homeSubsUsed) + ".");
+                        announcerText.textContent = "DEĞİŞİKLİK: " + oldName + " ➔ " + targetOut.name;
+                    }
                 }
             } else if (selectedPauseIndex === 3) {
                 isPaused = false;
-                if(window.audioEngine && window.audioEngine.masterGain) window.audioEngine.masterGain.gain.value = 1.0;
+                if(window.AudioManager && window.AudioManager.stopAllMatchAudio) window.AudioManager.stopAllMatchAudio();
                 window.playerScore = 0; window.enemyScore = 3;
                 if(typeof speak === 'function') speak("Takım maçtan çekildi. Hükmen mağlup sayılıyorsunuz.");
                 timeLeft = 1;
@@ -2137,6 +3469,7 @@ function updatePlayer(p, teamType) {
                     // AŞAMA 46: Hakem Baskısı
                     if (teamType === 'home') {
                         window.refereeFear += 30;
+                        if (window.AudioManager) window.AudioManager.playBoo(0.95);
                         if(typeof speak === 'function') setTimeout(() => {
     let msgs = [
         "Tribünler hakemi büyük bir baskı altına aldı! İnanılmaz bir yuhalama var, hakem çok gergin!",
@@ -2379,206 +3712,177 @@ function updatePlayer(p, teamType) {
     }
 
     if (p.isUserControlled) {
+        let mvX = 0, mvY = 0;
         if (typeof isGameHalted === 'undefined' || !isGameHalted) {
-            if (keys['ArrowUp']) p.y -= spd;
-            if (keys['ArrowDown']) p.y += spd;
-            if (keys['ArrowLeft']) p.x -= spd;
-            if (keys['ArrowRight']) p.x += spd;
+            if (keys['ArrowUp']) { p.y -= spd; mvY -= 1; }
+            if (keys['ArrowDown']) { p.y += spd; mvY += 1; }
+            if (keys['ArrowLeft']) { p.x -= spd; mvX -= 1; }
+            if (keys['ArrowRight']) { p.x += spd; mvX += 1; }
         }
-        
+        if (mvX !== 0 || mvY !== 0) {
+            const mLen = Math.hypot(mvX, mvY);
+            p.lastMoveDx = mvX / mLen;
+            p.lastMoveDy = mvY / mLen;
+        }
+
         if (ball.team === 'none' && Date.now() > ball.passCooldown) {
             let dx = p.x - ball.x; let dy = p.y - ball.y;
             if (Math.sqrt(dx*dx + dy*dy) < 20 && !ball.isAirborne) {
                 ball.team = teamType;
-                if (teamType === 'home' && !p.isUserControlled) {
-                    if (activePlayer) activePlayer.isUserControlled = false;
-                    p.isUserControlled = true;
-                    activePlayer = p;
-                }
+                ball.intendedReceiver = null;
+                ball.lastPassTeam = null;
+                ball.carrier = p;
+                ball.owner = { name: p.name, team: teamType, position: p.position };
             }
         }
-        if (ball.team === teamType) { ball.x = p.x + 10; ball.y = p.y; }
+        if (ball.team === teamType) {
+            const offX = (p.lastMoveDx !== undefined) ? p.lastMoveDx * 10 : 10;
+            const offY = (p.lastMoveDy !== undefined) ? p.lastMoveDy * 8 : 0;
+            ball.x = p.x + offX;
+            ball.y = p.y + offY;
+            ball.carrier = p;
+            ball.owner = { name: p.name, team: teamType, position: p.position };
+            // Kaleci topu yakaladığında 1.2 saniye içinde otomatik oyun kursun (kullanıcı basmazsa)
+            if (p === homePlayers[0] && p.carryStartedAt && Date.now() - p.carryStartedAt > 1200 && window.TacticalMatchAI) {
+                doPassLogic();
+            }
+        }
     } else {
-        // AŞAMA 44: Otorite Düşüşü ve Taktiksel İtaatsizlik
-        let isDisobeying = false;
-        if (teamType === 'home' && p !== homePlayers[0] && typeof window.managerAuthority !== 'undefined') {
-            let disobedienceChance = 0;
-            if (window.managerAuthority < 30) disobedienceChance = 0.50;
-            else if (window.managerAuthority < 50) disobedienceChance = 0.30;
-            else if (window.managerAuthority < 70) disobedienceChance = 0.10;
-            isDisobeying = (Math.random() < disobedienceChance);
-        }
+        // Deplasman takımı (veya kullanıcı kontrolünde olmayan top taşıyıcı) Otonom Dribling/Pas/Şut Yapay Zekası
+        const isBotBallCarrier = (typeof isGameHalted === 'undefined' || !isGameHalted) &&
+            !window.isPreMatch &&
+            ball.team === teamType &&
+            teamType === 'away' &&
+            window.TacticalMatchAI &&
+            window.TacticalMatchAI.getActiveCarrier('away') === p;
 
-        if (isDisobeying) {
-            p.x += (Math.random() - 0.5) * 3;
-            p.y += (Math.random() - 0.5) * 3;
-            if (Math.random() < 0.0005) {
-                if(typeof speak === 'function') speak("Sahada büyük bir kopukluk var. Oyuncular taktik disiplinden tamamen uzaklaşmış durumda, hocayı dinlemiyorlar!");
-            }
+        if (isBotBallCarrier) {
+            window.TacticalMatchAI.updateBallCarrierBotAI(p, 'away', spd);
         } else {
-            // --- YENİ: DİNAMİK FORMASYON SİSTEMİ ---
-            let baseFormations = {
-                "4-4-2": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.5, y: 0.85}, {x: 0.45, y: 0.65}, {x: 0.45, y: 0.35}, {x: 0.5, y: 0.15}, {x: 0.75, y: 0.6}, {x: 0.75, y: 0.4}],
-                "4-2-3-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.4, y: 0.65}, {x: 0.4, y: 0.35}, {x: 0.6, y: 0.85}, {x: 0.6, y: 0.5}, {x: 0.6, y: 0.15}, {x: 0.8, y: 0.5}],
-                "4-3-3": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.45, y: 0.5}, {x: 0.5, y: 0.75}, {x: 0.5, y: 0.25}, {x: 0.75, y: 0.85}, {x: 0.75, y: 0.15}, {x: 0.8, y: 0.5}],
-                "4-1-4-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.4, y: 0.5}, {x: 0.6, y: 0.85}, {x: 0.55, y: 0.65}, {x: 0.55, y: 0.35}, {x: 0.6, y: 0.15}, {x: 0.8, y: 0.5}],
-                "3-5-2": [{x: 0.05, y: 0.5}, {x: 0.2, y: 0.75}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.25}, {x: 0.45, y: 0.9}, {x: 0.4, y: 0.65}, {x: 0.4, y: 0.35}, {x: 0.45, y: 0.1}, {x: 0.55, y: 0.5}, {x: 0.75, y: 0.65}, {x: 0.75, y: 0.35}],
-                "3-4-3": [{x: 0.05, y: 0.5}, {x: 0.2, y: 0.75}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.25}, {x: 0.5, y: 0.85}, {x: 0.45, y: 0.6}, {x: 0.45, y: 0.4}, {x: 0.5, y: 0.15}, {x: 0.75, y: 0.8}, {x: 0.75, y: 0.2}, {x: 0.8, y: 0.5}],
-                "5-3-2": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.5}, {x: 0.55, y: 0.75}, {x: 0.55, y: 0.25}, {x: 0.75, y: 0.6}, {x: 0.75, y: 0.4}],
-                "5-5-0": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.9}, {x: 0.45, y: 0.7}, {x: 0.45, y: 0.5}, {x: 0.45, y: 0.3}, {x: 0.5, y: 0.1}],
-                "5-4-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.8}, {x: 0.45, y: 0.6}, {x: 0.45, y: 0.4}, {x: 0.5, y: 0.2}, {x: 0.75, y: 0.5}],
-                "5-2-3": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.45, y: 0.65}, {x: 0.45, y: 0.35}, {x: 0.75, y: 0.8}, {x: 0.7, y: 0.5}, {x: 0.75, y: 0.2}]
-            };
-
-            let formName = (teamType === 'home') ? (window.currentFormation || "4-4-2") : "4-4-2"; 
-            let teamArray = (teamType === 'home') ? homePlayers : awayPlayers;
-            let idx = teamArray.indexOf(p);
-            
-            if (idx === -1 || idx >= 11) idx = 10;
-            
-            let coords = baseFormations[formName] ? baseFormations[formName][idx] : baseFormations["4-4-2"][idx];
-            let base_x = coords.x * 800;
-            let base_y = coords.y * 500;
-            
-            if (teamType === 'away') {
-                base_x = 800 - base_x;
-                base_y = 500 - base_y;
+            // AŞAMA 44: Otorite Düşüşü ve Taktiksel İtaatsizlik
+            let isDisobeying = false;
+            if (teamType === 'home' && p !== homePlayers[0] && typeof window.managerAuthority !== 'undefined') {
+                let disobedienceChance = 0;
+                if (window.managerAuthority < 30) disobedienceChance = 0.50;
+                else if (window.managerAuthority < 50) disobedienceChance = 0.30;
+                else if (window.managerAuthority < 70) disobedienceChance = 0.10;
+                isDisobeying = (Math.random() < disobedienceChance);
             }
 
-            let attackShift = 0;
-            if (teamType === 'home') {
-                if (ball.team === 'home') attackShift = 120 + (ball.x - 400) * 0.25; 
-                else if (ball.team === 'away') attackShift = -100 + (ball.x - 400) * 0.3;
-            } else {
-                if (ball.team === 'away') attackShift = -120 + (ball.x - 400) * 0.25; 
-                else if (ball.team === 'home') attackShift = 100 + (ball.x - 400) * 0.3; 
-            }
-            
-            let targetX = (idx === 0) ? base_x : base_x + attackShift * coords.x;
-            let targetY = base_y;
-            
-            if (idx === 0) { 
-                if (p.penaltyDiveTarget) {
-                    targetY = p.penaltyDiveTarget; // Kaleci penaltı köşesine atlar
-                    // Top vurulduktan sonra, eğer top uzaklaştıysa hedefi iptal et
-                    if (ball.x > 750 || ball.x < 50 || ball.team !== 'none') p.penaltyDiveTarget = null;
-                } else {
-                    targetY += (ball.y - targetY) * 0.1;
-                }
-                
-                if (targetY < 200) targetY = 200;
-                if (targetY > 300) targetY = 300;
-                
-                let enemyInBox = (teamType === 'home') ? (ball.team === 'away' && ball.x < 250) : (ball.team === 'home' && ball.x > 550);
-                if (enemyInBox && (p.tacticalRole === 'aggressive' || p.tacticalRole === 'sweeper_keeper')) {
-                    targetX += (ball.x - targetX) * 0.08;
-                    targetY += (ball.y - targetY) * 0.08;
+            if (isDisobeying) {
+                p.x += (Math.random() - 0.5) * 3;
+                p.y += (Math.random() - 0.5) * 3;
+                if (Math.random() < 0.0005) {
+                    if(typeof speak === 'function') speak("Sahada büyük bir kopukluk var. Oyuncular taktik disiplinden tamamen uzaklaşmış durumda, hocayı dinlemiyorlar!");
                 }
             } else {
-                let isOpponentHasBall = (teamType === 'home' && ball.team === 'away') || (teamType === 'away' && ball.team === 'home');
-                let dx = ball.x - p.x; let dy = ball.y - p.y;
-                let dist = Math.sqrt(dx*dx + dy*dy);
-                
-                if (isOpponentHasBall) {
-                    let sortedByDist = teamArray.slice(1).sort((a,b) => {
-                        let d1 = Math.sqrt(Math.pow(ball.x-a.x, 2) + Math.pow(ball.y-a.y, 2));
-                        let d2 = Math.sqrt(Math.pow(ball.x-b.x, 2) + Math.pow(ball.y-b.y, 2));
-                        return d1 - d2;
-                    });
-                    
-                    let isPressing = (p === sortedByDist[0] || p === sortedByDist[1]);
-                    if (isPressing) {
-                        targetX += (ball.x - targetX) * 0.6;
-                        targetY += (ball.y - targetY) * 0.6;
-                    } else {
-                        targetY += (ball.y - targetY) * 0.25;
-                        targetX += (ball.x - targetX) * 0.1;
-                    }
-                } else {
-                    if (ball.team === 'none' && dist < 200) {
-                        targetX += (ball.x - targetX) * 0.3; 
-                        targetY += (ball.y - targetY) * 0.3;
-                    } else if (ball.team === teamType && typeof currentStriker !== 'undefined' && p !== currentStriker && dist > 100) {
-                        // Jitter (titreme) hatasını düzeltmek için sürekli random yerine sinüs/kosinüs dalgası
-                        targetY += Math.sin(Date.now() / 300 + idx) * 15;
-                        targetX += Math.cos(Date.now() / 300 + idx) * 15;
-                    }
+                let baseFormations = {
+                    "4-4-2": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.5, y: 0.85}, {x: 0.45, y: 0.65}, {x: 0.45, y: 0.35}, {x: 0.5, y: 0.15}, {x: 0.75, y: 0.6}, {x: 0.75, y: 0.4}],
+                    "4-2-3-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.4, y: 0.65}, {x: 0.4, y: 0.35}, {x: 0.6, y: 0.85}, {x: 0.6, y: 0.5}, {x: 0.6, y: 0.15}, {x: 0.8, y: 0.5}],
+                    "4-3-3": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.45, y: 0.5}, {x: 0.5, y: 0.75}, {x: 0.5, y: 0.25}, {x: 0.75, y: 0.85}, {x: 0.75, y: 0.15}, {x: 0.8, y: 0.5}],
+                    "4-1-4-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.85}, {x: 0.2, y: 0.65}, {x: 0.2, y: 0.35}, {x: 0.25, y: 0.15}, {x: 0.4, y: 0.5}, {x: 0.6, y: 0.85}, {x: 0.55, y: 0.65}, {x: 0.55, y: 0.35}, {x: 0.6, y: 0.15}, {x: 0.8, y: 0.5}],
+                    "3-5-2": [{x: 0.05, y: 0.5}, {x: 0.2, y: 0.75}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.25}, {x: 0.45, y: 0.9}, {x: 0.4, y: 0.65}, {x: 0.4, y: 0.35}, {x: 0.45, y: 0.1}, {x: 0.55, y: 0.5}, {x: 0.75, y: 0.65}, {x: 0.75, y: 0.35}],
+                    "3-4-3": [{x: 0.05, y: 0.5}, {x: 0.2, y: 0.75}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.25}, {x: 0.5, y: 0.85}, {x: 0.45, y: 0.6}, {x: 0.45, y: 0.4}, {x: 0.5, y: 0.15}, {x: 0.75, y: 0.8}, {x: 0.75, y: 0.2}, {x: 0.8, y: 0.5}],
+                    "5-3-2": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.5}, {x: 0.55, y: 0.75}, {x: 0.55, y: 0.25}, {x: 0.75, y: 0.6}, {x: 0.75, y: 0.4}],
+                    "5-5-0": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.9}, {x: 0.45, y: 0.7}, {x: 0.45, y: 0.5}, {x: 0.45, y: 0.3}, {x: 0.5, y: 0.1}],
+                    "5-4-1": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.5, y: 0.8}, {x: 0.45, y: 0.6}, {x: 0.45, y: 0.4}, {x: 0.5, y: 0.2}, {x: 0.75, y: 0.5}],
+                    "5-2-3": [{x: 0.05, y: 0.5}, {x: 0.25, y: 0.9}, {x: 0.2, y: 0.7}, {x: 0.15, y: 0.5}, {x: 0.2, y: 0.3}, {x: 0.25, y: 0.1}, {x: 0.45, y: 0.65}, {x: 0.45, y: 0.35}, {x: 0.75, y: 0.8}, {x: 0.7, y: 0.5}, {x: 0.75, y: 0.2}]
+                };
+
+                let formName = (teamType === 'home') ? (window.currentFormation || "4-4-2") : (window.awayFormation || "4-2-3-1");
+                let teamArray = (teamType === 'home') ? homePlayers : awayPlayers;
+                let oppArray = (teamType === 'home') ? awayPlayers : homePlayers;
+                let idx = teamArray.indexOf(p);
+                if (idx === -1 || idx >= 11) idx = 10;
+
+                let coords = baseFormations[formName] ? baseFormations[formName][idx] : baseFormations["4-4-2"][idx];
+                let base_x = coords.x * 800;
+                let base_y = coords.y * 500;
+                if (teamType === 'away') {
+                    base_x = 800 - base_x;
+                    base_y = 500 - base_y;
                 }
-            }
-            
-            if (p.tacticalRole === 'false_9') targetX += (teamType === 'home' ? -60 : 60);
-            else if (p.tacticalRole === 'poacher') targetX += (teamType === 'home' ? 60 : -60);
-            
-            // [ÖDÜL SİSTEMİ]: 80. Dakika Kamikaze Doldur-Boşalt (Tüm takım ceza sahasına)
-            if (window.isChaosEventActive) {
-                if (p.position === 'CB' || p.position === 'LB' || p.position === 'RB') {
+
+                let targetPos;
+                if (idx === 0 && window.TacticalMatchAI) {
+                    targetPos = window.TacticalMatchAI.computeGoalkeeperTarget(p, teamType, base_x);
+                } else if (window.TacticalMatchAI) {
+                    targetPos = window.TacticalMatchAI.computeOutfieldTarget(p, idx, teamType, base_x, base_y, coords.x, teamArray, oppArray);
+                } else {
+                    targetPos = { x: base_x, y: base_y };
+                }
+
+                let targetX = targetPos.x;
+                let targetY = targetPos.y;
+
+                // [ÖDÜL SİSTEMİ]: 80. Dakika Kamikaze Doldur-Boşalt
+                if (window.isChaosEventActive && (p.position === 'CB' || p.position === 'LB' || p.position === 'RB')) {
                     if (teamType === 'home') {
-                        targetX = 650 + (idx * 5); // Sabit pozisyon kayması (titremeyi engeller)
+                        targetX = 650 + (idx * 5);
                         targetY = 250 + (idx * 15 - 30);
                     } else if (teamType === 'away') {
                         targetX = 150 - (idx * 5);
                         targetY = 250 + (idx * 15 - 30);
                     }
                 }
-            }
 
-            p.x += (targetX - p.x) * (spd * 0.015);
-            p.y += (targetY - p.y) * (spd * 0.015);
-
-            // HOMETEAM BOT BALL PICKUP & AUTO-SWITCH
-            if (teamType === 'home' && ball.team !== 'home') {
-                let dx = ball.x - p.x; let dy = ball.y - p.y;
-                let dist = Math.sqrt(dx*dx + dy*dy);
-                if (dist < 20 && Date.now() > ball.passCooldown && !ball.isAirborne) {
-                    ball.team = 'home';
-                    if (activePlayer) activePlayer.isUserControlled = false;
-                    p.isUserControlled = true;
-                    activePlayer = p;
+                // Hedefe pürüzsüz ve gerçekçi hız vektörüyle ilerleme (kaleciler refleks olarak daha çevik kayar)
+                const dxT = targetX - p.x;
+                const dyT = targetY - p.y;
+                const distT = Math.hypot(dxT, dyT);
+                if (distT > 1.5) {
+                    const step = Math.min(distT, spd * (idx === 0 ? 0.95 : 0.78));
+                    p.x += (dxT / distT) * step;
+                    p.y += (dyT / distT) * step;
                 }
-            }
 
-            if (teamType === 'away' && ball.team !== 'away') {
-                let dx = ball.x - p.x; let dy = ball.y - p.y;
-                let dist = Math.sqrt(dx*dx + dy*dy);
-                if (dist < 20 && Date.now() > ball.passCooldown && !ball.isAirborne) {
-                    if (ball.team === 'none' && typeof lastShooter !== 'undefined' && lastShooter === homePlayers[10] && Math.abs(ball.vx) > 10 && Math.random() < 0.20) {
-                        ball.isDeflectedShot = true;
-                        ball.vy = (Math.random() - 0.5) * 30; 
-                        ball.passCooldown = Date.now() + 500; 
-                        if(typeof speak === 'function') speak("Şutunu çekti... Savunmaya çarpıyor!");
-                    } else {
-                        let wasEpicMiss = false;
-                        if (ball.team !== 'away' && typeof lastShooter !== 'undefined' && lastShooter === homePlayers[10]) {
-                            if(typeof handleStrikerMiss === 'function') handleStrikerMiss('save');
-                            wasEpicMiss = true;
-                            if (Math.random() < 0.25) {
-                                ball.team = 'none'; 
-                                ball.vx = -10;
-                                window.isGKSavedRebound = true;
-                                window.gkReboundTimer = Date.now() + 4000;
-                            } else {
-                                ball.team = 'away'; 
-                            }
-                        } else {
-                            ball.team = 'away';
-                        }
-                        if (!wasEpicMiss && typeof speak === 'function') speak("Top rakibe geçti.");
+                // Ev Sahibi Takım Top Kapma / Pas Kontrolü & Otomatik Seçim
+                if (teamType === 'home' && ball.team !== 'home') {
+                    let dist = Math.hypot(ball.x - p.x, ball.y - p.y);
+                    const tackleRadius = (ball.team === 'away') ? 16.5 : 20;
+                    if (dist < tackleRadius && Date.now() > ball.passCooldown && !ball.isAirborne) {
+                        const wasSteal = (ball.team === 'away');
+                        ball.team = 'home';
+                        ball.intendedReceiver = null;
+                        ball.lastPassTeam = null;
+                        ball.carrier = p;
+                        ball.owner = { name: p.name, team: 'home', position: p.position };
+                        ball.passCooldown = Date.now() + 260;
+                        if (wasSteal) window.consecutivePasses = 0;
+                        if (activePlayer) activePlayer.isUserControlled = false;
+                        p.isUserControlled = true;
+                        activePlayer = p;
+                        if (p === homePlayers[0]) p.carryStartedAt = Date.now();
                     }
                 }
-            } else if (teamType === 'away' && ball.team === 'away') {
-                if (p.x > 780 && idx !== 0) { 
-                    if(typeof window.enemyScore !== 'undefined') window.enemyScore++; 
-                    // GOAL LOGGING
-                    window.lastMatchGoalEvents = window.lastMatchGoalEvents || [];
-                    let scorerName = (typeof p !== 'undefined' && p && p.name) ? p.name : "Rakip Oyuncu";
-                    let gMin = typeof timeLeft !== 'undefined' ? (90 - Math.floor(timeLeft)) : 45;
-                    if (gMin < 1) gMin = 1;
-                    window.lastMatchGoalEvents.push({ team: 'away', scorer: scorerName, min: gMin });
-                    window.lastMatchScore = { home: window.playerScore, away: window.enemyScore };
-                    
-                    if(typeof updateScoreBoard === 'function') updateScoreBoard(); 
-                    ball.x=400; ball.y=250; ball.team='none'; ball.vx=0; ball.vy=0; 
-                    if(typeof speak === 'function') speak("Maalesef top ağlarımızda. Gol yedik.");
+
+                // Deplasman Takımı Top Kapma / Şut Bloklama & Pas Kontrolü
+                if (teamType === 'away' && ball.team !== 'away') {
+                    let dist = Math.hypot(ball.x - p.x, ball.y - p.y);
+                    const tackleRadius = (ball.team === 'home') ? 16.5 : 20;
+                    if (dist < tackleRadius && Date.now() > ball.passCooldown && !ball.isAirborne) {
+                        if (ball.team === 'none' && idx !== 0 && ball.lastShotTeam === 'home' && Math.abs(ball.vx) > 11 && Math.random() < 0.25) {
+                            ball.isDeflectedShot = true;
+                            ball.vx = -ball.vx * 0.35;
+                            ball.vy = (Math.random() - 0.5) * 18;
+                            ball.passCooldown = Date.now() + 380;
+                            if (typeof speak === 'function') speak("Şut savunmadan döndü!");
+                        } else {
+                            const wasOpponentBall = (ball.team === 'home');
+                            ball.team = 'away';
+                            ball.intendedReceiver = null;
+                            ball.lastPassTeam = null;
+                            ball.carrier = p;
+                            ball.owner = { name: p.name, team: 'away', position: p.position };
+                            ball.passCooldown = Date.now() + 280;
+                            p.carryStartedAt = Date.now();
+                            p.nextBotDecisionAt = Date.now() + 340;
+                            if (wasOpponentBall) {
+                                window.consecutivePasses = 0;
+                                if (typeof speak === 'function') speak(p.name + " topu kazandı, rakip atağa çıkıyor.");
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2712,12 +4016,12 @@ function updatePlayer(p, teamType) {
         
         // Günah Keçisi ayağına top alırsa ıslık kopar
         if (p === activePlayer && p.isMessiah && ball.team === 'home' && Math.random() < 0.05 && window.AudioManager && window.CrowdForm >= 3) {
-              let cheer = new Audio('sounds/cheer.ogg'); cheer.volume = 0.5; cheer.play().catch(e=>{});
+              window.AudioManager.playCheer(0.55);
           }
           
           if (p === activePlayer && p.isBooedByOwnFans && ball.team === 'home' && Math.random() < 0.02 && window.AudioManager) {
-            let boo = new Audio('sounds/boo.ogg'); boo.volume = 1.0; boo.play().catch(e=>{});
-        }
+              window.AudioManager.playBoo(0.92);
+          }
     
  // Uzun maça göre kondisyon erimesi 10 kat yavaşlatıldı
         
@@ -2874,6 +4178,7 @@ function tickMatchMinute() {
                 }
                 
                 timeLeft--;
+                window.matchMinute = Math.max(1, 90 - Math.floor(timeLeft));
                 
                 // [YENİ] Devre Arası İsyan Kontrolü ve Soyunma Odası Konuşması (RPG)
                 if (timeLeft === 45 && !window.halftimeEventDone) {
@@ -3254,7 +4559,7 @@ function gameLoop(timestamp) {
                     p.aggression = 50; 
                     
                     if (window.AudioManager) {
-                        let boo = new Audio('sounds/boo.ogg'); boo.volume = 1.0; boo.play().catch(e=>{});
+                        window.AudioManager.playBoo(1.0);
                     }
                     if(typeof speak === 'function') {
                         speak("İnanılmaz bir an! " + p.name + " sahada sinir krizi geçiriyor! Hakeme itirazlardan ve kontrolsüz hareketlerinden dolayı doğrudan kırmızı kart gördü ve formayı yere fırlatarak sahayı terk ediyor!");
@@ -3295,7 +4600,7 @@ function gameLoop(timestamp) {
                          closestHome.p.mistakes = 0; // Taraftar hatasını anında siler
                          
                          if (window.AudioManager) {
-                             let cheer = new Audio('sounds/cheer.ogg'); cheer.volume = 0.8; cheer.play().catch(e=>{});
+                             window.AudioManager.playCheer(0.8);
                          }
                          if(typeof speak === 'function') {
                              let msg = "İnanılmaz bir çifte standart! Diğer oyuncular hata yapınca yuhalanıyor, ama stadyumun sevgilisi " + closestHome.p.name + " topu ezdiğinde büyük bir destek alkışı aldı!";
@@ -3324,7 +4629,7 @@ function gameLoop(timestamp) {
                             closestHome.p.isJerseyStripped = true;
                             
                             if (window.AudioManager) {
-                                let boo = new Audio('sounds/boo.ogg'); boo.volume = 1.0; boo.play().catch(e=>{});
+                                window.AudioManager.playBoo(1.0);
                             }
                             if(typeof speak === 'function') {
                                 speak("Bütün stadyum koro halinde tek bir oyuncunun üzerine gidiyor! 'O formayı çıkar, defol git' tezahüratları yeri göğü inletiyor. Oyuncunun psikolojisi tamamen iflas etti, ağlayarak kenara 'beni değiştirin' işareti yapıyor!");
@@ -3410,6 +4715,7 @@ function gameLoop(timestamp) {
         
         // Rakip takım pas yaparken kendi taraftarımız Oley çeker
         if (ball.team === 'away' && window.consecutivePasses >= 2 && Math.random() < 0.01 && window.CrowdForm === 4) {
+             if (window.AudioManager && window.AudioManager.playOley) window.AudioManager.playOley(0.0);
              if(typeof speak === 'function') {
     let msgs = [
         "İnanılmaz! Taraftar rakip takım pas yaparken onlara 'Oley' çekiyor!",
@@ -3455,19 +4761,27 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
         window.traitorAssigned = true;
     }
 
+    if (window.matchStats && !isGameHalted && !window.isPreMatch) {
+        if (ball.team === 'home') window.matchStats.homePossFrames++;
+        else if (ball.team === 'away') window.matchStats.awayPossFrames++;
+    }
+
     if (ball.team === 'away') {
-        window.awayPossessionTime += 16; 
-        
-        // AŞAMA 65: Rakibi İzole Etme (Sağır Edici Islık)
-        if (window.awayPossessionTime > 200) { 
-            if (Math.random() < 0.05) { 
+        window.awayPossessionTime += 16;
+
+        // AŞAMA 65: Rakibi İzole Etme (Sağır Edici Islık - Gerçekçi Süre ve Yön)
+        if (window.awayPossessionTime > 5500 && window.CrowdForm <= 2) {
+            if (Math.random() < 0.004) {
                 if (window.AudioManager && window.AudioManager.triggerPossessionReaction) window.AudioManager.triggerPossessionReaction('away');
-                
-                if (Math.random() < 0.50) {
-                    ball.team = 'none'; 
-                    ball.vx = -15; 
+                const holder = ball.carrier;
+                if ((!holder || !holder.isWorldClass) && Math.random() < 0.35) {
+                    ball.team = 'none';
+                    ball.carrier = null;
+                    ball.owner = null;
+                    ball.vx = 9; // Panikle taca/ileri uzaklaştırır (kendi kalemize şut çekmez!)
+                    ball.vy = (Math.random() < 0.5 ? -8 : 8);
                     window.awayPossessionTime = 0;
-                    if(typeof speak === 'function') speak("Sağır edici ıslık rakibi felç etti! Panikleyip topu kaptırdılar!");
+                    if (typeof speak === 'function') speak("Sağır edici ıslık rakibi hataya zorladı! Panikleyip topu ileri diktiler!");
                 }
             }
         }
@@ -3511,9 +4825,12 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
             }
             if(typeof announcerText !== 'undefined' && Math.random() < 0.01) announcerText.textContent = "ISLIK TUFANI!";
             
-            if (Math.random() < 0.01) { // %1 Pas Hatası / Top Kaybı (Her frame için)
+            if (Math.random() < 0.0025) {
                 ball.team = 'none';
-                ball.vx = -15; // Topu ileri kaptırır
+                ball.carrier = null;
+                ball.owner = null;
+                ball.vx = 9;
+                ball.vy = (Math.random() - 0.5) * 12;
                 window.awayPossessionTime = 0;
                 if(typeof speak === 'function') {
     let msgs = [
@@ -3902,14 +5219,16 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
             window.momentumActive = true;
             if(typeof speak === 'function') speak("Tribünlerden ateşleyici bir uğultu yükseliyor! Laktik asit unutuldu, takım çılgın gibi basıyor!");
         }
-        // Her frame'de stamina fullenir ve takım aşırı baskı yapar
+        // Kontrollü Gegenpress: Formasyonu bozmadan sadece topa en yakın 2 orta saha/forvet oyuncusu şok pres yapar
+        const pressers = homePlayers.slice(4).filter(p => p && !p.isRedCarded && !p.isUserControlled)
+            .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y)).slice(0, 2);
         homePlayers.forEach(p => {
-            p.stamina = 100;
-            if (ball.team === 'away') {
+            p.stamina = Math.max(p.stamina || 80, 92);
+            if (ball.team === 'away' && pressers.includes(p)) {
                 let dx = ball.x - p.x; let dy = ball.y - p.y;
-                let dist = Math.sqrt(dx*dx + dy*dy);
-                let presSpd = (p.speed || 3) * 2.5; 
-                if(dist > 0 && p.x > 200) { p.x += (dx/dist)*presSpd; p.y += (dy/dist)*presSpd; }
+                let dist = Math.hypot(dx, dy);
+                let presSpd = (p.speed || 3) * 0.45;
+                if (dist > 14) { p.x += (dx / dist) * presSpd; p.y += (dy / dist) * presSpd; }
             }
         });
     } else {
@@ -3955,13 +5274,10 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
             window.protestAnnounced = true;
             if(window.AudioManager && window.AudioManager.ambiance) window.AudioManager.ambiance.volume = 0.8;
             
-            // Yönetim İstifa sesini çalmayı dener
-            let istifaAudio = new Audio('sounds/istifa.ogg');
-            istifaAudio.volume = 1.0;
-            istifaAudio.play().catch(e => {
-                // Dosya yoksa sadece yuhalama sesi çalar
-                if(window.AudioManager && window.AudioManager.triggerPossessionReaction) window.AudioManager.triggerPossessionReaction('away');
-            });
+            // PES 2013 Yoğun Protesto ve Yuhalama Sesi
+            if (window.AudioManager) {
+                window.AudioManager.playBoo(1.0);
+            }
             if(typeof speak === 'function') speak("Tribünler maçı tamamen bıraktı! 'Yönetim İstifa' protestoları stadyumu inletiyor, sahada futbol oynamak artık imkansız! Takımın inancı tamamen bitti.");
         }
         window.lastFrameVx = ball.vx;
@@ -3995,10 +5311,19 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
     }
     
     if (ball.team === 'none') {
+        ball.owner = null;
+        ball.carrier = null;
         ball.x += ball.vx;
         ball.y += ball.vy;
-        ball.vx *= 0.98;
-        ball.vy *= 0.98;
+        const drag = (window.currentWeather && window.currentWeather.type === 'rainy') ? 0.986
+            : ((window.currentWeather && window.currentWeather.type === 'snowy') ? 0.968 : 0.980);
+        ball.vx *= drag;
+        ball.vy *= drag;
+        if (window.TacticalMatchAI && (typeof isGameHalted === 'undefined' || !isGameHalted)) {
+            window.TacticalMatchAI.stepBallInteractions();
+        }
+    }
+    if (ball.team === 'none') {
         
         // [YENİ] VÜCUDA ÇARPMA (DEFLECTION) VE ASİST MANTIĞI
         if (Math.abs(ball.vx) > 3 || Math.abs(ball.vy) > 3) {
@@ -4034,7 +5359,11 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
 
             let deficitBeforeGoal = window.enemyScore - window.playerScore;
             window.playerScore++; ball.x = 400; ball.y = 250; ball.vx=0; ball.vy=0;
+            if (typeof updateScoreBoard === 'function') updateScoreBoard();
             window.wasPenaltyKick = false;
+            if (window.AudioManager) {
+                window.AudioManager.playGoal('home', { comeback: deficitBeforeGoal >= 2 });
+            }
             
             // [ÖDÜL SİSTEMİ]: Tribünlerin Sevgilisi
             if (typeof lastShooter !== 'undefined' && lastShooter && window.CrowdForm >= 3) {
@@ -4157,7 +5486,11 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
                 window.reboundTimer = Date.now() + 4000; // 4 saniye içinde gol olursa karamboldür
                 if(typeof speak === 'function') {
                     if (isPenaltyRebound) speak("Kaleci kurtardı! Ama yayın üzerinde bekleyen oyuncular anında ceza sahasına daldı! Dönen top takibi inanılmaz!");
-                    else { if(window.AudioManager) window.AudioManager.playMiss(); speak("Top direkten döndü! İnanılmaz bir an, ceza sahası karıştı!"); }
+                    else {
+                        if (window.audioEngine && window.audioEngine.playPostSound) window.audioEngine.playPostSound();
+                        else if (window.AudioManager) window.AudioManager.playMiss(true);
+                        speak("Top direkten döndü! İnanılmaz bir an, ceza sahası karıştı!");
+                    }
                 }
                 window.wasPenaltyKick = false;
             } else {
@@ -4185,9 +5518,7 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
                           haltReason = "KALECİ ZAMAN GEÇİRİYOR";
                           
                           if (window.AudioManager) {
-                              let boo = new Audio('sounds/boo.ogg');
-                              boo.volume = 1.0;
-                              boo.play().catch(e=>{});
+                              window.AudioManager.playBoo(0.95);
                           }
 
                           if(typeof speak === 'function') speak("Rakip kaleci süreyi eritmek için çok ağır hareket ediyor! Ama tribünler buna izin vermiyor, inanılmaz bir ritmik ıslık var! Bu protesto ev sahibi oyuncuları çileden çıkardı ve kudurmuş gibi pres yapmaya başladılar!");
@@ -4228,46 +5559,42 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
                   window.enemyScore++; ball.x = 400; ball.y = 250; ball.vx=0; ball.vy=0;
             window.wasPenaltyKick = false;
                   
-                  // GOAL LOGGING
+                  // GOAL LOGGING (Gerçek Golcü vs Kendi Kalesine Ayrımı)
                   window.lastMatchGoalEvents = window.lastMatchGoalEvents || [];
-                  let scorerName = "Rakip Oyuncu";
+                  const isOwnGoal = (ball.lastShotTeam === 'home');
+                  let scorerName = isOwnGoal
+                      ? ((typeof lastShooter !== 'undefined' && lastShooter && lastShooter.name) ? lastShooter.name + " (K.K.)" : "Kendi Kalesine")
+                      : ((ball.lastShooterObj && ball.lastShooterObj.name) ? ball.lastShooterObj.name : "Rakip Oyuncu");
                   let gMin = typeof timeLeft !== 'undefined' ? (90 - Math.floor(timeLeft)) : 45;
                   if (gMin < 1) gMin = 1;
                   window.lastMatchGoalEvents.push({ team: 'away', scorer: scorerName, min: gMin });
                   window.lastMatchScore = { home: window.playerScore, away: window.enemyScore };
-                  
-              if (typeof window.triggerVAR === 'function') window.triggerVAR('away');
-                  
-                  // AŞAMA 72: Rakibi Ayakta Alkışlama (Standing Ovation)
+                  if (typeof updateScoreBoard === 'function') updateScoreBoard();
+
+                  if (typeof window.triggerVAR === 'function') window.triggerVAR('away');
+
                   if (window.CrowdForm === 5 && Math.random() < 0.6) {
-                        if (window.AudioManager) {
-                            let clap = new Audio('sounds/cheer.ogg');
-                            clap.volume = 0.2;
-                            clap.play().catch(e=>{});
-                        }
-                        if(typeof speak === 'function') speak("Top ağlarda. Ama stadyumda hiçbir tepki, hiçbir ıslık yok. Aksine taraftarlar çekirdek çitleyerek yenen bu golü alaycı bir şekilde, hafifçe alkışlıyorlar. Kulüp için acınası bir kabulleniş anı.");
-                    } else if (window.CrowdForm === 4 && Math.random() < 0.15) {
-                      if (window.AudioManager) {
-                          let ovation = new Audio('sounds/cheer.ogg');
-                          ovation.volume = 1.0;
-                          ovation.play().catch(e=>{});
-                      }
-                      
-                      // Ev Sahibi Takımın Özgüveni Tamamen Sıfırlanır
+                      if (window.AudioManager) window.AudioManager.playApatheticClap();
+                      if (typeof speak === 'function') speak("Top ağlarda. Ama stadyumda hiçbir tepki yok. Taraftarlar çekirdek çitleyerek yenen bu golü alaycı bir şekilde alkışlıyor.");
+                  } else if (window.CrowdForm === 4 && Math.random() < 0.15) {
+                      if (window.AudioManager) window.AudioManager.playStandingOvation();
                       if (typeof strikerConfidence !== 'undefined') strikerConfidence = 0;
                       if (typeof homePlayers !== 'undefined') {
-                          homePlayers.forEach(p => { 
+                          homePlayers.forEach(p => {
                               p.power = Math.max(1, (p.power || 50) - 10);
                               p.speed = (p.speed || 3) * 0.8;
                           });
                       }
-                      
-                      if(typeof speak === 'function') speak("İnanılmaz bir an! Stadyum ayağa kalktı ve az önce bu golü atan rakip oyuncuyu ayakta alkışlıyor! Ev sahibi takım oyuncuları için yerin dibine girme anı... Bütün özgüvenleri sıfırlandı, kendi taraftarları rakibe teslim oldu!");
+                      if (typeof speak === 'function') speak("Stadyum ayağa kalktı ve golü atan " + scorerName + " isimli rakip oyuncuyu ayakta alkışlıyor!");
                   } else {
-    
-                if(typeof speak === 'function') speak("Top ağlarda! Deplasman takımı skoru buluyor.");
+                      if (window.AudioManager) window.AudioManager.playGoal('away');
+                      if (typeof speak === 'function') {
+                          speak(isOwnGoal ? ("Talihsiz bir an! Ters vuruş ağlarımıza gitti: " + scorerName + "!") : ("Top ağlarımızda! " + scorerName + " deplasman takımını sevindiriyor."));
+                      }
                   }
-                if(typeof announcerText !== 'undefined') announcerText.textContent = "KENDİ KALESİNE GOL!";
+                  if (typeof announcerText !== 'undefined') {
+                      announcerText.textContent = isOwnGoal ? "KENDİ KALESİNE GOL!" : ("GOL! " + scorerName.toUpperCase() + " (DEPLASMAN)");
+                  }
 } else {
                   // AŞAMA 74: Kornerde Yabancı Madde Yağmuru
                   if (typeof isGameHalted !== 'undefined' && Math.random() < 0.2) {
@@ -4307,26 +5634,7 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
         if (ball.y > 500) { ball.y = 500; ball.vy *= -1; }
     }
 
-    if (ball.isAirborne && Date.now() > ball.airborneUntil) {
-        ball.isAirborne = false;
-        let failMsg = "Kimse dokunamadı, o harika orta boşa gitti.";
-        if(typeof speak === 'function') speak(failMsg);
-        if(typeof announcerText !== 'undefined') announcerText.textContent = failMsg;
-    }
-
-    window.triggerVAR = function(team) {
-        if(typeof isGameHalted !== 'undefined') isGameHalted = true;
-        if(typeof gameHaltTimer !== 'undefined') gameHaltTimer = Date.now() + 8000;
-        if(typeof haltReason !== 'undefined') haltReason = "VAR İNCELEMESİ";
-        window.varDisciplineEventTriggered = false;
-        let nearbyVAR2 = 0;
-        let allPlayersVAR2 = [...(typeof homePlayers !== 'undefined' ? homePlayers : []), ...(typeof awayPlayers !== 'undefined' ? awayPlayers : [])];
-        allPlayersVAR2.forEach(p => { if (Math.hypot(p.x - ball.x, p.y - ball.y) < 150) nearbyVAR2++; });
-        window.varPlayersNearIncident = nearbyVAR2;
-        if(typeof speak === 'function') speak("Oyun durdu... Hakem kulağını tutuyor, VAR odasıyla bir görüşme var. Evet, kenara doğru koşuyor! Monitörden pozisyonu bizzat izleyecek. Stadyumda nefesler tutuldu, çıkacak karar maçın kaderini değiştirebilir!");
-        if(typeof announcerText !== 'undefined') announcerText.textContent = "VAR İNCELEMESİ!";
-        window.varScoringTeam = team;
-    }
+    // (Not: window.triggerVAR AŞAMA 86'da tanımlıdır; her golde %100 durmaması için burada ezilmez)
 
     // AŞAMA 62: TARAFTAR ATIŞMASI (BANTER)
     if (typeof isGameHalted !== 'undefined' && !isGameHalted && Math.random() < 0.002 && window.AudioManager && !window.AudioManager.isChanting) {
@@ -4506,19 +5814,8 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
         let allPlayersVAR2 = [...(typeof homePlayers !== 'undefined' ? homePlayers : []), ...(typeof awayPlayers !== 'undefined' ? awayPlayers : [])];
         allPlayersVAR2.forEach(p => { if (Math.hypot(p.x - ball.x, p.y - ball.y) < 150) nearbyVAR2++; });
         window.varPlayersNearIncident = nearbyVAR2;
-        if(typeof speak === 'function') speak("Oyun durdu... Hakem kulağını tutuyor, VAR odasıyla bir görüşme var. Evet, kenara doğru koşuyor! Monitörden pozisyonu bizzat izleyecek. Stadyumda nefesler tutuldu, çıkacak karar maçın kaderini değiştirebilir!");
-        if(typeof announcerText !== 'undefined') announcerText.textContent = "VAR İNCELEMESİ!";
-        isGameHalted = true;
-        gameHaltTimer = Date.now() + 6000;
-        haltReason = "OYUNCU DEÄİÅİKLİÄİ";
-        
-        let timeWasting = (typeof window.playerScore !== 'undefined' && typeof window.enemyScore !== 'undefined' && window.playerScore !== window.enemyScore);
-        if (timeWasting) {
-            if(typeof speak === 'function') speak("Oyun durdu sayın seyirciler. Yedek kulübesinde tabela kalktı, kenarda bir oyuncu değişikliği izliyoruz. Çıkan oyuncu biraz ağır adımlarla kenara geliyor, tribünlerden bu zaman geçirme taktiğine yoğun bir ıslık var.");
-        } else {
-            if(typeof speak === 'function') speak("Kenarda hareketlilik var, teknik direktörden taktiksel bir hamle geliyor. Yorulan oyuncu alkışlarla kenara alındı.");
-        }
-        if(typeof announcerText !== 'undefined') announcerText.textContent = "OYUNCU DEÄİÅİKLİÄİ!";
+        if (typeof speak === 'function') speak("Oyun durdu... Hakem kulağını tutuyor, ceza sahasındaki pozisyon için VAR odasıyla görüşüyor!");
+        if (typeof announcerText !== 'undefined') announcerText.textContent = "VAR İNCELEMESİ!";
     }
 
     if (ctx) {
@@ -4536,34 +5833,26 @@ speak(msgs[Math.floor(Math.random() * msgs.length)]);
         ctx.beginPath(); ctx.arc(ball.x, ball.y, 6, 0, Math.PI*2); ctx.fill();
     }
 
-    // --- YENİ: DİNAMİK ISLIK SİSTEMİ ---
+    // --- PES 2013 ÇOK KATMANLI STADYUM ATMOSFERİ VE DİNAMİK ISLIK SİSTEMİ ---
+    if (window.AudioManager && typeof window.AudioManager.updateMatchAtmosphere === 'function') {
+        window.AudioManager.updateMatchAtmosphere();
+    }
+
     if (typeof audioEngine !== 'undefined' && audioEngine.updateWhistle) {
         if (typeof window.whistleIntensity === 'undefined') window.whistleIntensity = 0;
         let targetIntensity = 0;
         let targetPitch = 1.0;
-        
-        if (ball.team === 'away') {
+
+        if (typeof ball !== 'undefined' && ball && ball.team === 'away') {
             let distanceToGoal = ball.x; // Kalemiz x=0
             if (distanceToGoal < 500) {
                 targetIntensity = 1.0 - (distanceToGoal / 500);
+                targetPitch = 0.96 + (targetIntensity * 0.14);
             }
         }
-        
-        // Ses seviyesini yumuşak geçişle (fade in/out) ayarla
-        window.whistleIntensity += (targetIntensity - window.whistleIntensity) * 0.05; 
-        audioEngine.updateWhistle(window.whistleIntensity * 1.5, targetPitch);
-    }
 
-    if (typeof ball !== 'undefined' && ball) {
-        audioEngine.updateWhistle(window.whistleIntensity * 1.5, targetPitch);
-    }
-
-    if (typeof ball !== 'undefined' && ball) {
-        if (Math.abs(ball.vx - initialVx) > 3 || Math.abs(ball.vy - initialVy) > 3) {
-            if (window.audioEngine && typeof window.audioEngine.playKickSound === 'function') {
-                window.audioEngine.playKickSound();
-            }
-        }
+        window.whistleIntensity += (targetIntensity - window.whistleIntensity) * 0.06;
+        audioEngine.updateWhistle(window.whistleIntensity * 0.85, targetPitch);
     }
 
     if (!isPaused && (typeof isGameHalted === 'undefined' || !isGameHalted) && activePlayer && ball.team === 'home') {
@@ -4596,6 +5885,12 @@ function endGame() {
         window.applyRankingPoints(window.myTeamId, window.todayOpponent, window.playerScore, window.enemyScore);
     }
     gameActive = false;
+    if (window.audioEngine && window.audioEngine.stopRainSound) {
+        window.audioEngine.stopRainSound();
+    }
+    if (window.AudioManager && window.AudioManager.playFullTimeSequence) {
+        window.AudioManager.playFullTimeSequence((window.playerScore || 0) - (window.enemyScore || 0));
+    }
     
     let isClMatch = (window.currentDayOfWeek === 3 && window.championsLeague && window.championsLeague.hasMatchToday(window.myTeamId));
     
@@ -5803,23 +7098,23 @@ window.executeCornerKick = function(isAway = false) {
         let strategy = options[Math.floor(Math.random() * options.length)];
         
         if (strategy === 'near_post') {
-            if (rand < 0.20) { window.playerScore++; if(typeof speak === 'function') speak("Köşe vuruşu ön direğe sert kesildi! Harika bir kafa vuruşu ve GOOOOL! İnanılmaz bir organizasyon."); } 
+            if (rand < 0.20) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Köşe vuruşu ön direğe sert kesildi! Harika bir kafa vuruşu ve GOOOOL! İnanılmaz bir organizasyon."); } 
             else { if(typeof speak === 'function') speak("Ön direğe kesilen topu savunma rahatça uzaklaştırıyor."); }
         } else if (strategy === 'far_post') {
-            if (rand < 0.15) { window.playerScore++; if(typeof speak === 'function') speak("Arka direğe muazzam bir orta... Uzun boylu oyuncumuz harika yükseldi, kafa vuruşu ve ağlarda! GOOOL!"); } 
+            if (rand < 0.15) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Arka direğe muazzam bir orta... Uzun boylu oyuncumuz harika yükseldi, kafa vuruşu ve ağlarda! GOOOL!"); } 
             else { if(typeof speak === 'function') speak("Arka direğe yapılan orta kalecinin ellerinde kaldı."); }
         } else if (strategy === 'short') {
-            if (rand < 0.10) { window.playerScore++; if(typeof speak === 'function') speak("Korneri paslaşarak kullandılar... Ceza sahası dışından şut şansı, harika bir vuruş ve GOOOOL!"); } 
+            if (rand < 0.10) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Korneri paslaşarak kullandılar... Ceza sahası dışından şut şansı, harika bir vuruş ve GOOOOL!"); } 
             else { if(typeof speak === 'function') speak("Paslaşarak kullanılan korner sonrası rakip savunma yerleşti, top çevirerek atağa baştan başlıyoruz."); }
         } else if (strategy === 'crowded') {
-            if (rand < 0.25) { window.playerScore++; if(typeof speak === 'function') speak("Tüm takım ileri çıktı, ceza sahası çok kalabalık! Top içeri düştü, büyük bir karambol... Son vuruş ve GOOOOL! Topu ağlara itmeyi başardılar!"); } 
-            else if (rand > 0.85) { window.enemyScore++; if(typeof speak === 'function') speak("Ceza sahasındaki kalabalıkta topu kaptırdık! Rakip inanılmaz hızlı bir kontratağa kalktı... Savunma bomboş... Ve maalesef top ağlarımızda! Çok ağır bir bedel ödedik."); } 
+            if (rand < 0.25) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Tüm takım ileri çıktı, ceza sahası çok kalabalık! Top içeri düştü, büyük bir karambol... Son vuruş ve GOOOOL! Topu ağlara itmeyi başardılar!"); } 
+            else if (rand > 0.85) { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); if(typeof speak === 'function') speak("Ceza sahasındaki kalabalıkta topu kaptırdık! Rakip inanılmaz hızlı bir kontratağa kalktı... Savunma bomboş... Ve maalesef top ağlarımızda! Çok ağır bir bedel ödedik."); } 
             else { if(typeof speak === 'function') speak("Kalabalık ceza sahasında seken top auta çıktı, büyük şanssızlık."); }
         } else if (strategy === 'box_edge') {
-            if (rand < 0.18) { window.playerScore++; if(typeof speak === 'function') speak("Kornerde top ceza sahası yayına doğru çıkarıldı! Orada bomboş bekleyen oyuncumuzdan çok sert ve düzgün bir şut... GOOOOL! Mükemmel bir yay organizasyonu!"); } 
+            if (rand < 0.18) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Kornerde top ceza sahası yayına doğru çıkarıldı! Orada bomboş bekleyen oyuncumuzdan çok sert ve düzgün bir şut... GOOOOL! Mükemmel bir yay organizasyonu!"); } 
             else { if(typeof speak === 'function') speak("Yaya çıkarılan topta şut savunmadan döndü, rakip tehlikeyi savuşturdu."); }
         } else if (strategy === 'block_keeper') {
-            if (rand < 0.22) { window.playerScore++; if(typeof speak === 'function') speak("Korner kullanıldı! Forvetimiz rakip kaleciyi çok iyi perdeledi, kaleci boşa çıktı... Kafa vuruşu ve GOOOOL! Kaleciyi çaresiz bıraktılar."); } 
+            if (rand < 0.22) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Korner kullanıldı! Forvetimiz rakip kaleciyi çok iyi perdeledi, kaleci boşa çıktı... Kafa vuruşu ve GOOOOL! Kaleciyi çaresiz bıraktılar."); } 
             else if (rand > 0.90) { if(typeof speak === 'function') speak("Korner atışında oyuncumuz kaleciye faul yaptı. Perdeleme taktiği geri tepti, serbest vuruş rakibin."); }
             else { if(typeof speak === 'function') speak("Top içeri kesildi ama savunma kalecinin önünü temizleyip topu kornere vurdu."); }
         }
@@ -5838,14 +7133,14 @@ window.executeCornerKick = function(isAway = false) {
         let defenseStrategy = options[Math.floor(Math.random() * options.length)];
         
         if (defenseStrategy === 'zone') {
-            if (rand < 0.10) { window.enemyScore++; if(typeof speak === 'function') speak("Rakip korneri kullandı... Alan savunmamızın boşluğuna düşen topta rakip oyuncu bomboş kafayı vurdu ve golü buldu. Kötü bir yerleşim hatası!"); } 
-            else if (rand > 0.90) { window.playerScore++; if(typeof speak === 'function') speak("Rakibin kornerinde alan savunmamız topu başarıyla uzaklaştırdı! İnanılmaz bir hızla kontratağa çıkıyoruz... Kaleciyle karşı karşıya ve GOOOOL! Harika bir kontratak!"); }
+            if (rand < 0.10) { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); if(typeof speak === 'function') speak("Rakip korneri kullandı... Alan savunmamızın boşluğuna düşen topta rakip oyuncu bomboş kafayı vurdu ve golü buldu. Kötü bir yerleşim hatası!"); } 
+            else if (rand > 0.90) { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); if(typeof speak === 'function') speak("Rakibin kornerinde alan savunmamız topu başarıyla uzaklaştırdı! İnanılmaz bir hızla kontratağa çıkıyoruz... Kaleciyle karşı karşıya ve GOOOOL! Harika bir kontratak!"); }
             else { if(typeof speak === 'function') speak("Rakip korner kullandı, alan savunması yapan takımımız kendi bölgesine düşen topu başarıyla uzaklaştırdı."); }
         } else if (defenseStrategy === 'man_to_man') {
-            if (rand < 0.12) { window.enemyScore++; if(typeof speak === 'function') speak("Korner kullanıldı... Savunmacımız adamını kaçırdı! Birebir markajda yapılan bu hata pahalıya patlıyor, top ağlarımızda."); } 
+            if (rand < 0.12) { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); if(typeof speak === 'function') speak("Korner kullanıldı... Savunmacımız adamını kaçırdı! Birebir markajda yapılan bu hata pahalıya patlıyor, top ağlarımızda."); } 
             else { if(typeof speak === 'function') speak("Kornerde adam adama çok sert bir markaj uyguladık. Rakip oyunculara nefes aldırmıyoruz, tehlike uzaklaştırıldı."); }
         } else if (defenseStrategy === 'mixed') {
-            if (rand < 0.15) { window.enemyScore++; if(typeof speak === 'function') speak("Rakibin köşe vuruşunda karma savunmamız biraz dengesiz yakalandı, seken topta rakip affetmiyor. Maalesef top ağlarımızda."); } 
+            if (rand < 0.15) { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); if(typeof speak === 'function') speak("Rakibin köşe vuruşunda karma savunmamız biraz dengesiz yakalandı, seken topta rakip affetmiyor. Maalesef top ağlarımızda."); } 
             else { if(typeof speak === 'function') speak("Rakip korneri kullandı. Kritik alanları kapatan savunmamız hava topunu kazandı ve tehlikeyi savuşturdu."); }
         }
         window.lastFrameVx = ball.vx;
@@ -5878,7 +7173,7 @@ window.executeFreeKick = function(isAway = false) {
     }
     let strategy = options[Math.floor(Math.random() * options.length)];
     
-    let scoreFunc = isAway ? () => { window.enemyScore++; } : () => { window.playerScore++; };
+    let scoreFunc = isAway ? () => { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); } : () => { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); };
     
     // Anlatım yönünü belirle
     let prefix = isAway ? "Rakip " : "";
@@ -5927,7 +7222,7 @@ window.executeThrowIn = function(isAway = false) {
         strategy = 'long_throw'; // Bazen sürpriz olsun
     }
     
-    let scoreFunc = isAway ? () => { window.enemyScore++; } : () => { window.playerScore++; };
+    let scoreFunc = isAway ? () => { window.enemyScore++; if(window.AudioManager) window.AudioManager.playGoal('away'); } : () => { window.playerScore++; if(window.AudioManager) window.AudioManager.playGoal('home'); };
     
     let prefix = isAway ? "Rakip " : "";
     let goalMsg = isAway ? "Maalesef top ağlarımızda..." : "GOOOOL!";

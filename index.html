@@ -673,8 +673,12 @@
     (function () {
         'use strict';
 
-        var isEnglishVisitor = ((navigator.language || 'tr').toLowerCase().indexOf('tr') !== 0);
+        var visitorLang = (navigator.language || 'tr').toLowerCase();
+        var isEnglishVisitor = (visitorLang.indexOf('tr') !== 0);
         var isAppleDevice = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
+        var preferredStore = (visitorLang.indexOf('fr') === 0)
+            ? 'deezer'
+            : ((isAppleDevice || /^(en|ja|ko)\b/.test(visitorLang)) ? 'apple' : 'spotify');
         var RTDB_BASE = 'https://hgfz-5a1ca-default-rtdb.firebaseio.com/site_stats';
         var CACHE_KEY = 'mikyas_discography_v4';
         var CACHE_TTL_MS = 6 * 60 * 60 * 1000; /* 6 saatlik yerel önbellek (0ms anında açılış) */
@@ -889,8 +893,13 @@
                 var known = KNOWN_SONGS[key] || {};
                 var appleUrl = sanitizeHttpsUrl(t.trackViewUrl, 'https://music.apple.com/tr/artist/%C3%BCmit-ekrem-mikyas/1893993059');
                 var spotifyUrl = known.spotify || ('https://open.spotify.com/search/' + encodeURIComponent('Ümit Ekrem Mikyas ' + t.trackName));
-                var storeUrl = isAppleDevice ? appleUrl : spotifyUrl;
-                var storeName = isAppleDevice ? 'Apple Music' : 'Spotify';
+                var deezerUrl = known.deezer || 'https://www.deezer.com/artist/385830051';
+                var storeUrl = preferredStore === 'deezer'
+                    ? deezerUrl
+                    : (preferredStore === 'apple' ? appleUrl : spotifyUrl);
+                var storeName = preferredStore === 'deezer'
+                    ? 'Deezer'
+                    : (preferredStore === 'apple' ? 'Apple Music' : 'Spotify');
                 var rawArt = sanitizeHttpsUrl(t.artworkUrl100, '');
                 var art = rawArt ? rawArt.replace('100x100bb.jpg', '300x300bb.jpg') : '';
 
@@ -1122,7 +1131,42 @@
             }
         });
 
+        function applyGeoSmartStoreRouting() {
+            var adrBtn = document.getElementById('adr-btn');
+            if (adrBtn) {
+                if (preferredStore === 'deezer') {
+                    adrBtn.href = 'https://www.deezer.com/tr/track/4430518471';
+                    adrBtn.textContent = isEnglishVisitor ? 'Listen on Deezer' : "Deezer'da Dinle";
+                    adrBtn.setAttribute('aria-label', isEnglishVisitor ? 'Listen to Adrenaline on Deezer' : "Adrenaline şarkısını Deezer'da dinle");
+                } else if (preferredStore === 'apple') {
+                    adrBtn.href = 'https://music.apple.com/tr/album/adrenaline/6837686867?i=6837686868';
+                    adrBtn.textContent = isEnglishVisitor ? 'Listen on Apple Music' : "Apple Music'te Dinle";
+                    adrBtn.setAttribute('aria-label', isEnglishVisitor ? 'Listen to Adrenaline on Apple Music' : "Adrenaline şarkısını Apple Music'te dinle");
+                }
+            }
+
+            var spBtn = document.getElementById('soc-sp-btn');
+            var apBtn = document.getElementById('soc-ap-btn');
+            var dzBtn = document.getElementById('soc-dz-btn');
+            var spCard = spBtn && spBtn.closest ? spBtn.closest('.app-card') : null;
+            var apCard = apBtn && apBtn.closest ? apBtn.closest('.app-card') : null;
+            var dzCard = dzBtn && dzBtn.closest ? dzBtn.closest('.app-card') : null;
+            if (spCard && apCard && dzCard && spCard.parentNode === apCard.parentNode && spCard.parentNode === dzCard.parentNode) {
+                var grid = spCard.parentNode;
+                var anchor = spCard.previousElementSibling;
+                var ordered = preferredStore === 'deezer'
+                    ? [dzCard, spCard, apCard]
+                    : (preferredStore === 'apple' ? [apCard, spCard, dzCard] : [spCard, apCard, dzCard]);
+                var refNode = anchor ? anchor.nextSibling : grid.firstChild;
+                for (var i = ordered.length - 1; i >= 0; i--) {
+                    grid.insertBefore(ordered[i], refNode);
+                    refNode = ordered[i];
+                }
+            }
+        }
+
         applyVisitorLanguage();
+        applyGeoSmartStoreRouting();
         updateWelcomeClock();
         setInterval(updateWelcomeClock, 10000);
         recordVisitOnce();

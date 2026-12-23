@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voicelens-ocr-ai-cache-v55-0';
+const CACHE_NAME = 'voicelens-ocr-ai-cache-v55-1';
 const CORE_ASSETS = [
     './',
     './index.html',

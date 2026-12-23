@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr">
 
 <head>
@@ -1413,12 +1413,12 @@
     </script>
     <script src="js/save.js?v=5" charset="utf-8"></script>
     <script src="js/league.js?v=5" charset="utf-8"></script>
-    <script src="js/game.js?v=5" charset="utf-8"></script>
+    <script src="js/game.js?v=7" charset="utf-8"></script>
     <script src="js/a11y_observer.js" charset="utf-8"></script>
     <script src="js/menu.js?v=5" charset="utf-8"></script>
     <script src="js/sponsor.js" charset="utf-8"></script>
     <script src="js/facilities.js" charset="utf-8"></script>
-    <script src="js/audio.js" charset="utf-8"></script>
+    <script src="js/audio.js?v=6" charset="utf-8"></script>
     <script src="js/dialogueData.js" charset="utf-8"></script>
     <script src="js/dialogue.js" charset="utf-8"></script>
     <script src="js/transfer.js" charset="utf-8"></script>
@@ -1428,13 +1428,13 @@
     <script src="js/psychology.js" charset="utf-8"></script>
     <script src="js/manager.js?v=4" charset="utf-8"></script>
     <script src="js/squad.js" charset="utf-8"></script>
-    <script src="js/announcer.js" charset="utf-8"></script>
+    <script src="js/announcer.js?v=7" charset="utf-8"></script>
     <script src="js/interactions.js" charset="utf-8"></script>
     <script src="js/academy.js" charset="utf-8"></script>
     <script src="js/staff.js" charset="utf-8"></script>
     <script src="js/press.js" charset="utf-8"></script>
     <script src="js/national_team.js" charset="utf-8"></script>
-    <script src="js/commentator.js" charset="utf-8"></script>
+    <script src="js/commentator.js?v=7" charset="utf-8"></script>
     <script>
         window.triggerGameOver = function () {
             // Tüm ekranları gizle
@@ -2091,11 +2091,15 @@
             const crowd = document.getElementById('setting-crowd').value;
 
             window.speechEnabled = (announcer === 'on');
+            const isCrowdOn = (crowd === 'on');
             if (window.audioEngine) {
-                window.audioEngine.crowdEnabled = (crowd === 'on');
-                if (!window.audioEngine.crowdEnabled && window.audioEngine.crowdGainNode) {
-                    window.audioEngine.crowdGainNode.gain.value = 0;
+                window.audioEngine.crowdEnabled = isCrowdOn;
+                if (!isCrowdOn && window.audioEngine.stopWhistle) {
+                    window.audioEngine.stopWhistle();
                 }
+            }
+            if (window.AudioManager && typeof window.AudioManager.setCrowdEnabled === 'function') {
+                window.AudioManager.setCrowdEnabled(isCrowdOn);
             }
 
             // Override speak
