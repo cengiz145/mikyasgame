@@ -263,6 +263,7 @@
         stepCaloriePanel: document.getElementById('step-calorie-panel'),
         cookingGuidePanel: document.getElementById('cooking-guide-panel'),
         applianceDegreePanel: document.getElementById('appliance-degree-panel'),
+        araVeBulPanel: document.getElementById('ara-ve-bul-panel'),
         scenarioPresetBtns: document.querySelectorAll('.scenario-preset-btn'),
         categoryTabs: document.querySelectorAll('.category-tab'),
         modeButtons: document.querySelectorAll('.mode-card'),
@@ -11701,7 +11702,8 @@
                 19: 'sock_outfit_check',
                 20: 'where_am_i',
                 21: 'step_calorie_guide',
-                22: 'cooking_guide'
+                22: 'cooking_guide',
+                23: 'ara_ve_bul'
             }[num];
             if (modeByNumber) {
                 setMode(modeByNumber);
@@ -11965,6 +11967,19 @@
             }
             setMode('song_finder');
             return 'song_finder';
+        }
+
+        // 12.B Ara ve Bul — Akıllı Alışveriş ve Mağaza Karşılaştırma Senaryosu
+        if (/(?:ara\s*ve\s*bul|aravebul|alışveriş\s*modülü|alışveriş\s*asistanı|mağaza\s*karşılaştır|fiyat\s*karşılaştır|en\s*ucuz\s*nerede|en\s*ucuz\s*bul)/u.test(q)) {
+            let prodQ = q
+                .replace(/(?:ara\s*ve\s*bul|aravebul|alışveriş\s*modülü|alışveriş\s*asistanı|mağaza\s*karşılaştır|fiyat\s*karşılaştır|en\s*ucuz\s*nerede|en\s*ucuz\s*bul|aç|başlat|bölümü|modülü)/gu, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            setMode('ara_ve_bul', { silentAnnouncement: prodQ.length >= 2 });
+            if (prodQ.length >= 2 && typeof window.runVoiceLensAraVeBulSearch === 'function') {
+                window.runVoiceLensAraVeBulSearch(prodQ);
+            }
+            return 'ara_ve_bul';
         }
 
         // 13. Sınav ve Test Okuyucu & Sesli Şık / Soru Kumandası Senaryosu
@@ -13993,7 +14008,8 @@
             'where_am_i': el.whereAmIPanel,
             'step_calorie_guide': el.stepCaloriePanel,
             'cooking_guide': el.cookingGuidePanel,
-            'door_elevator_lcd': el.applianceDegreePanel
+            'door_elevator_lcd': el.applianceDegreePanel,
+            'ara_ve_bul': el.araVeBulPanel
         };
         const usesCameraActionPanel = !modePanelMap[activeMode];
 
@@ -14058,6 +14074,9 @@
         }
         if (el.applianceDegreePanel) {
             el.applianceDegreePanel.hidden = !(allowSubPanel && activeMode === 'door_elevator_lcd');
+        }
+        if (el.araVeBulPanel) {
+            el.araVeBulPanel.hidden = !(allowSubPanel && activeMode === 'ara_ve_bul');
         }
         if (el.targetFilterSection) {
             el.targetFilterSection.hidden = !(allowSubPanel && (activeMode === 'explorer' || activeMode === 'qr_screen'));
@@ -14339,6 +14358,18 @@
             warnings: [
                 'Mutfak Güvenliği Uyarısı: Telefonunuzu yanan ocak gözünün, sıcak fırın kapağının veya su ve yağ sıçrayabilecek tencerenin hemen yanına koymayın; tezgahın güvenli ve kuru bir köşesinde tutun. Ocak ve kesici alet kullanırken azami dikkat gösterin.'
             ]
+        },
+        'ara_ve_bul': {
+            title: '23. Bölüm: Ara ve Bul — Akıllı Alışveriş, Mağaza Karşılaştırma ve Satıcı Güvenlik Asistanı',
+            summary: 'Trendyol, Hepsiburada, Amazon Türkiye, Vatan, MediaMarkt, Teknosa, N11, Pazarama, İtopya ve PttAVM üzerinde aradığınız ürünü fiyat, birim fiyat ve mağaza puanına göre karşılaştırır; kablo veya kılıf gibi alakasız aksesuarları ve düşük puanlı riskli satıcıları otomatik eler, canlı alışveriş sepetinizi toplar.',
+            steps: [
+                '1. Adım: Arama kutusuna ürün adını yazın, Sesle Ürün Ara düğmesiyle söyleyin veya Kameradan Ürün Okut düğmesiyle elinizdeki ürün etiketini okutun.',
+                '2. Adım: En ucuzdan en pahalıya veya mağaza puanına göre süzün; En İyi Teklifi Oku veya Satıcı Denetimini Dinle düğmesiyle kutusuz/hasarlı kargo riski ve birim fiyat analizini dinleyin.',
+                '3. Adım: Sepete Ekle düğmesiyle ürünleri canlı sepetinize ekleyip toplam TL tutarını takip edin veya doğrudan resmi mağaza sayfasına geçin.'
+            ],
+            warnings: [
+                'Alışveriş Güvenliği Uyarısı: Ödeme işlemini daima yönlendirildiğiniz resmi mağazanın kendi güvenli sayfasında kontrol ederek tamamlayın; düşük puanlı ve kutusuz gönderim uyarısı bulunan satıcılardan sıvı veya kırılabilir ürün alırken dikkatli olun.'
+            ]
         }
     };
 
@@ -14560,7 +14591,7 @@
                 }
             }
         }
-        const nonCameraModes = new Set(['qibla_compass', 'song_finder', 'step_calorie_guide', 'cooking_guide']);
+        const nonCameraModes = new Set(['qibla_compass', 'song_finder', 'step_calorie_guide', 'cooking_guide', 'ara_ve_bul']);
         if (nonCameraModes.has(newMode) && state.flashMode === 'auto') {
             tryEnableHardwareTorch(false);
         } else if (newMode === 'anomaly_led' && state.isRunning && state.flashMode === 'auto') {
@@ -14617,7 +14648,8 @@
             'sock_outfit_check': '19. Bölüm: Çorap Eşleştirici, Kıyafet Renk Uyumu ve Leke Kontrolü açıldı. İki çorabı yan yana kameraya tutup Boşluk tuşuna basın; renk eşleşmesini ve yüzey leke durumunu bildireceğim.',
             'where_am_i': '20. Bölüm: Konum, Açık Adres ve Çevre Tabelası Bildirimi açıldı. Bulunduğunuz cadde ve sokak bilgisi sorgulanıyor.',
             'step_calorie_guide': `21. Bölüm: Sesli Adım Sayacı ve Besin Değeri Rehberi açıldı. Bugün ${state.dailySteps || 0} adım attınız. Yürüyüş sırasında adımlarınız otomatik olarak sayılır; ayrıca besin adını söyleyerek veya ürün paketini kameraya okutarak kalori bilgisini öğrenebilirsiniz.`,
-            'cooking_guide': '22. Bölüm: Adım Adım Sesli Yemek Tarifleri Rehberi açıldı. İstediğiniz tarifi listeden seçin veya mevcut malzemeleri söyleyin; malzeme ölçülerini ve hazırlanış adımlarını sırayla seslendireceğim.'
+            'cooking_guide': '22. Bölüm: Adım Adım Sesli Yemek Tarifleri Rehberi açıldı. İstediğiniz tarifi listeden seçin veya mevcut malzemeleri söyleyin; malzeme ölçülerini ve hazırlanış adımlarını sırayla seslendireceğim.',
+            'ara_ve_bul': '23. Bölüm: Ara ve Bul Akıllı Alışveriş ve Mağaza Karşılaştırma Asistanı açıldı. Aradığınız ürünü yazın, sesle söyleyin veya kameradan etiketini okutun; mağazaları en ucuz fiyata ve mağaza güvenlik puanına göre karşılaştırayım.'
         }[newMode];
 
         if (modeAnnouncement && !silentAnnouncement) {
@@ -15667,6 +15699,33 @@
         }
     })();
 
+
+    window.mikyasAnnounceAraVeBul = function (msg, forceSpeak) {
+        if (!msg) return;
+        announceGuidance(String(msg), { force: Boolean(forceSpeak), bannerState: 'normal' });
+    };
+
+    window.mikyasCaptureForAraVeBul = async function () {
+        if (!state.isRunning) {
+            await startCamera();
+        }
+        announceGuidance('Ürün etiketi okunuyor, lütfen telefonu etikete sabit tutun...', { force: true, bannerState: 'normal' });
+        await captureAndDescribePhoto(false);
+        const raw = (el.resultText && el.resultText.textContent) ? el.resultText.textContent : (state.lastStoryText || '');
+        const cleaned = String(raw || '')
+            .replace(/Okunan Metin:|Fotoğraf Betimlemesi:|Detaylar:/gi, ' ')
+            .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .split(' ')
+            .slice(0, 5)
+            .join(' ');
+        if (cleaned.length >= 2 && typeof window.runVoiceLensAraVeBulSearch === 'function') {
+            window.runVoiceLensAraVeBulSearch(cleaned);
+        } else {
+            announceGuidance('Etiket üzerinde net bir ürün adı okunamadı; ürünü biraz yaklaştırıp tekrar deneyebilir veya sesle söyleyebilirsiniz.', { force: true, bannerState: 'warn' });
+        }
+    };
 
     /* SUB_GROUP_ACCORDION_CONTROLLER */
     (function setupSubGroupAccordions() {

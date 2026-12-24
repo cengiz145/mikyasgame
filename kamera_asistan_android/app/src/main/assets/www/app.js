@@ -263,6 +263,7 @@
         stepCaloriePanel: document.getElementById('step-calorie-panel'),
         cookingGuidePanel: document.getElementById('cooking-guide-panel'),
         applianceDegreePanel: document.getElementById('appliance-degree-panel'),
+        araVeBulPanel: document.getElementById('ara-ve-bul-panel'),
         scenarioPresetBtns: document.querySelectorAll('.scenario-preset-btn'),
         categoryTabs: document.querySelectorAll('.category-tab'),
         modeButtons: document.querySelectorAll('.mode-card'),
@@ -676,60 +677,156 @@
     /**
      * Dikey İzdüşüm Histogramı (Vertical Projection Profile) ile sınav sayfasının
      * tek sütun mu yoksa ortadan iki sütunlu mu olduğunu matematiksel olarak bulur.
+     * Hem boş orta koridorlu (gutter) hem de ÖSYM/MEB tipi ortası dikey çizgili test sayfalarını destekler.
      */
     function splitExamColumnsIfTwoColumn(binObj) {
         const { cleanCanvas, binaryData, width, height } = binObj;
         const colInk = new Float32Array(width);
 
-        const yStart = Math.floor(height * 0.12);
-        const yEnd = Math.floor(height * 0.88);
+        // Üst sayfa başlığı (%0..%18) ve alt sayfa numarasını (%86..%100) koridor analizinden hariç tut
+        const yStart = Math.floor(height * 0.18);
+        const yEnd = Math.floor(height * 0.86);
         const spanH = Math.max(1, yEnd - yStart);
+        const sampledRows = Math.max(1, Math.ceil(spanH / 2));
 
         for (let x = 0; x < width; x++) {
             let blackPixels = 0;
             for (let y = yStart; y < yEnd; y += 2) {
                 if (binaryData[(y * width + x) * 4] === 0) blackPixels++;
             }
-            colInk[x] = blackPixels / (spanH / 2);
+            colInk[x] = blackPixels / sampledRows;
         }
 
-        // Sol ve sağ yarıların ortalama mürekkep yoğunluğu
+        // Sol (%8..%42) ve sağ (%58..%92) yarıların ortalama mürekkep yoğunluğu ve aktif satır şeridi sayısı
         let leftDensity = 0, rightDensity = 0;
-        const l0 = Math.floor(width * 0.10), l1 = Math.floor(width * 0.40);
-        const r0 = Math.floor(width * 0.60), r1 = Math.floor(width * 0.90);
+        const l0 = Math.floor(width * 0.08), l1 = Math.floor(width * 0.42);
+        const r0 = Math.floor(width * 0.58), r1 = Math.floor(width * 0.92);
         for (let x = l0; x < l1; x++) leftDensity += colInk[x];
         leftDensity /= Math.max(1, l1 - l0);
 
         for (let x = r0; x < r1; x++) rightDensity += colInk[x];
         rightDensity /= Math.max(1, r1 - r0);
 
-        // Orta %38..%62 arasında dikey beyaz koridor (gutter) ara
-        const m0 = Math.floor(width * 0.38), m1 = Math.floor(width * 0.62);
-        const gutterWindow = Math.max(8, Math.floor(width * 0.025));
-        let minGutterInk = Infinity;
-        let bestSplitX = -1;
+        // Gerçek iki sütunda hem sol hem sağ yarıda birden fazla yatay satır kuşağı bulunmalıdır
+        const bandCount = 14;
+        const bandH = Math.max(6, Math.floor(spanH / bandCount));
+        let leftActiveBands = 0, rightActiveBands = 0;
+        for (let b = 0; b < bandCount; b++) {
+            const by0 = yStart + b * bandH;
+            const by1 = Math.min(yEnd, by0 + bandH);
+            let lInk = 0, rInk = 0;
+            const lSamples = Math.max(1, Math.ceil((by1 - by0) / 3) * Math.ceil((l1 - l0) / 4));
+            const rSamples = Math.max(1, Math.ceil((by1 - by0) / 3) * Math.ceil((r1 - r0) / 4));
+            for (let y = by0; y < by1; y += 3) {
+                for (let x = l0; x < l1; x += 4) {
+                    if (binaryData[(y * width + x) * 4] === 0) lInk++;
+                }
+                for (let x = r0; x < r1; x += 4) {
+                    if (binaryData[(y * width + x) * 4] === 0) rInk++;
+                }
+            }
+            if ((lInk / lSamples) >= 0.014) leftActiveBands++;
+            if ((rInk / rSamples) >= 0.014) rightActiveBands++;
+        }
 
-        for (let x = m0; x <= m1 - gutterWindow; x++) {
-            let sum = 0;
-            for (let k = 0; k < gutterWindow; k++) sum += colInk[x + k];
-            const avg = sum / gutterWindow;
-            if (avg < minGutterInk) {
-                minGutterInk = avg;
-                bestSplitX = x + Math.floor(gutterWindow / 2);
+        const hasBothColumnContent = (
+            leftDensity >= 0.012 &&
+            rightDensity >= 0.012 &&
+            leftActiveBands >= 3 &&
+            rightActiveBands >= 3
+        );
+        if (!hasBothColumnContent) {
+            return { isTwoColumn: false, canvases: [cleanCanvas] };
+        }
+
+        const m0 = Math.floor(width * 0.38), m1 = Math.floor(width * 0.62);
+        let leftCutEnd = -1;
+        let rightCutStart = -1;
+
+        // 1. Durum: ÖSYM / MEB tipi ortada dikey siyah ayırıcı çizgi (ve iki yanında temiz beyaz boşluk) kontrolü
+        const marginWin = Math.max(6, Math.floor(width * 0.014));
+        const d0 = Math.floor(width * 0.42), d1 = Math.floor(width * 0.58);
+        for (let x = d0; x <= d1; x++) {
+            if (colInk[x] >= 0.35) {
+                let lineStart = x;
+                let lineEnd = x;
+                while (lineEnd + 1 <= d1 && colInk[lineEnd + 1] >= 0.22) {
+                    lineEnd++;
+                }
+                const lineThickness = lineEnd - lineStart + 1;
+                if (lineThickness <= Math.max(14, Math.floor(width * 0.018))) {
+                    let leftMarginSum = 0, rightMarginSum = 0;
+                    const lmStart = Math.max(0, lineStart - marginWin - 2);
+                    const lmEnd = Math.max(0, lineStart - 2);
+                    const rmStart = Math.min(width - 1, lineEnd + 2);
+                    const rmEnd = Math.min(width - 1, lineEnd + 2 + marginWin);
+                    for (let lx = lmStart; lx < lmEnd; lx++) leftMarginSum += colInk[lx];
+                    for (let rx = rmStart; rx < rmEnd; rx++) rightMarginSum += colInk[rx];
+                    const leftMarginAvg = leftMarginSum / Math.max(1, lmEnd - lmStart);
+                    const rightMarginAvg = rightMarginSum / Math.max(1, rmEnd - rmStart);
+
+                    if (leftMarginAvg < 0.015 && rightMarginAvg < 0.015) {
+                        // Dikey çizgiyi her iki sütun tuvalinden de tamamen dışarıda bırak (OCR "|" veya "1" sanmasın)
+                        leftCutEnd = Math.max(1, lineStart - 3);
+                        rightCutStart = Math.min(width - 1, lineEnd + 4);
+                        break;
+                    }
+                }
+                x = lineEnd;
             }
         }
 
-        // Eğer hem sol hem sağ sütunda yazı varsa (> %4.5 yoğunluk) ve ortada temiz beyaz koridor (< %1.2) varsa:
-        if (leftDensity > 0.045 && rightDensity > 0.045 && minGutterInk < 0.012 && bestSplitX > 0) {
-            const leftCanvas = document.createElement('canvas');
-            leftCanvas.width = bestSplitX;
-            leftCanvas.height = height;
-            leftCanvas.getContext('2d').drawImage(cleanCanvas, 0, 0, bestSplitX, height, 0, 0, bestSplitX, height);
+        // 2. Durum: Çizgisiz temiz dikey beyaz koridor (gutter) kontrolü
+        if (leftCutEnd < 0) {
+            const gutterWindow = Math.max(8, Math.floor(width * 0.022));
+            let minGutterInk = Infinity;
+            let bestSplitX = -1;
 
+            for (let x = m0; x <= m1 - gutterWindow; x++) {
+                let sum = 0;
+                for (let k = 0; k < gutterWindow; k++) sum += colInk[x + k];
+                const avg = sum / gutterWindow;
+                if (avg < minGutterInk) {
+                    minGutterInk = avg;
+                    bestSplitX = x + Math.floor(gutterWindow / 2);
+                }
+            }
+
+            if (minGutterInk < 0.012 && bestSplitX > 0) {
+                // Tek sütunlu tam genişlikteki paragraflarda satırların koridoru yatayda kesip kesmediğini doğrula
+                const halfWin = Math.max(4, Math.floor(gutterWindow * 0.4));
+                let crossingBands = 0;
+                for (let b = 0; b < bandCount; b++) {
+                    const by0 = yStart + b * bandH;
+                    const by1 = Math.min(yEnd, by0 + bandH);
+                    let gInk = 0;
+                    let gTotal = 0;
+                    for (let y = by0; y < by1; y += 2) {
+                        for (let x = bestSplitX - halfWin; x <= bestSplitX + halfWin; x += 2) {
+                            gTotal++;
+                            if (binaryData[(y * width + x) * 4] === 0) gInk++;
+                        }
+                    }
+                    if ((gInk / Math.max(1, gTotal)) >= 0.04) crossingBands++;
+                }
+                if (crossingBands <= 1) {
+                    leftCutEnd = bestSplitX;
+                    rightCutStart = bestSplitX;
+                }
+            }
+        }
+
+        if (leftCutEnd > 0 && rightCutStart > 0 && rightCutStart < width - 20) {
+            const leftCanvas = document.createElement('canvas');
+            leftCanvas.width = leftCutEnd;
+            leftCanvas.height = height;
+            leftCanvas.getContext('2d').drawImage(cleanCanvas, 0, 0, leftCutEnd, height, 0, 0, leftCutEnd, height);
+
+            const rightW = width - rightCutStart;
             const rightCanvas = document.createElement('canvas');
-            rightCanvas.width = width - bestSplitX;
+            rightCanvas.width = rightW;
             rightCanvas.height = height;
-            rightCanvas.getContext('2d').drawImage(cleanCanvas, bestSplitX, 0, width - bestSplitX, height, 0, 0, width - bestSplitX, height);
+            rightCanvas.getContext('2d').drawImage(cleanCanvas, rightCutStart, 0, rightW, height, 0, 0, rightW, height);
 
             return { isTwoColumn: true, canvases: [leftCanvas, rightCanvas] };
         }
@@ -753,20 +850,29 @@
             .replace(/[Ⓓⓓ]/g, ' D) ')
             .replace(/[Ⓔⓔ]/g, ' E) ')
             .replace(/(^|\s)@\)\s*/gm, '$1A) ')
-            // Parantez içi boşluklu "( A )", "[A]" veya "A )" şıklarını ve satır içi "A. ... B. ... C. ..." şıklarını standartlaştır
+            // Parantez içi boşluklu "( A )", "[A]" veya "A )" şıklarını standartlaştır
             .replace(/(^|\s)[\(\[]\s*([A-Ea-e])\s*[\)\]]\s*(?=\S)/gm, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `)
             .replace(/(^|\s)[\(\[]?([A-Ea-e])\s*[\)\]]\s*(?=\S)/gm, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `);
 
-        if (/(?:^|\s)[A-Ea-e][\.\-]\s+\S[\s\S]*?(?:^|\s)[B-Eb-e][\.\-]\s+\S[\s\S]*?(?:^|\s)[C-Ec-e][\.\-]\s+\S/i.test(text)) {
-            text = text.replace(/(^|\s)([A-Ea-e])[\.\-]\s+(?=\S)/gm, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `);
+        // "A. ... B. ... C. ...", "A- ... B- ... C- ..." veya "A: ... B: ... C: ..." şıklarını standartlaştır
+        if (/(?:^|\s)[A-Ea-e][\.\-:]\s+\S[\s\S]*?(?:^|\s)[B-Eb-e][\.\-:]\s+\S[\s\S]*?(?:^|\s)[C-Ec-e][\.\-:]\s+\S/i.test(text)) {
+            text = text.replace(/(^|\s)([A-Ea-e])[\.\-:]\s+(?=\S)/gm, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `);
         } else {
-            text = text.replace(/(^|\n)\s*([A-Ea-e])[\.\-]\s+/g, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `);
+            text = text.replace(/(^|\n)\s*([A-Ea-e])[\.\-:]\s+/g, (m, p1, letter) => `${p1}${letter.toUpperCase()}) `);
         }
 
-        // Soru numaralarından ("1.", "2.", "Soru 1") aday bloklara böl;
+        // Bağlamsal OCR şık onarımı: B)/C) öncesindeki "4)" -> "A)", A)-C) arasındaki "8)" -> "B)" ve C) sonrasındaki "0)" -> "D)"
+        text = text.replace(/(^|\s|\n)4\)\s*(?=\S[\s\S]{1,180}?(?:^|\s|\n)B\)[\s\S]{1,180}?(?:^|\s|\n)C\))/gm, '$1A) ');
+        text = text.replace(/(A\)[\s\S]{1,220}?)(^|\s|\n)8\)\s*(?=\S[\s\S]{1,260}?(?:^|\s|\n)[C-E]\))/gm, '$1$2B) ');
+        text = text.replace(/(C\)[\s\S]{1,220}?)(^|\s|\n)0\)\s*(?=\S)/gm, '$1$2D) ');
+
+        // Tek satır haline gelmiş dijital PDF veya metinlerde C)/D)/E) şıkkından hemen sonra başlayan yeni soruyu ("2. ...", "Soru 2") satır başına ayır
+        text = text.replace(/([C-E]\)\s+[^\n]+?)\s+(?=(?:SORU\s*\d{1,3}|\d{1,3}\s*[\.\-\)])\s+[A-ZÇĞİÖŞÜa-zçğıöşü][\s\S]*?\bA\)\s*\S)/gi, '$1\n');
+
+        // Soru numaralarından ("1.", "2.", "105.", "Soru 1") aday bloklara böl;
         // ancak "1. öncül", "2. öncül" gibi soru kökündeki maddelerin soruyu ortadan bölmemesi için
         // henüz A)-B) şıkları tamamlanmamış soru bloklarına alt maddeleri geri birleştir!
-        const rawBlocks = text.split(/(?=(?:^|\n)\s*(?:SORU\s*\d+|\d{1,2}\s*[\.\-\)]\s+\S))/i)
+        const rawBlocks = text.split(/(?=(?:^|\n)\s*(?:SORU\s*\d{1,3}|\d{1,3}\s*[\.\-\)]\s+\S))/i)
             .map(b => b.trim())
             .filter(b => b.length > 5);
 
@@ -781,7 +887,7 @@
                     mergedBlocks[mergedBlocks.length - 1] += '\n' + blk;
                     continue;
                 }
-                if (!hasOptionPair && !/^\s*(?:SORU\s*)?\d{1,2}\s*[\.\-\)]/i.test(blk)) {
+                if (!hasOptionPair && !/^\s*(?:SORU\s*)?\d{1,3}\s*[\.\-\)]/i.test(blk)) {
                     mergedBlocks[mergedBlocks.length - 1] += '\n' + blk;
                     continue;
                 }
@@ -799,7 +905,7 @@
                 options: { A: '', B: '', C: '', D: '', E: '' }
             };
 
-            const numMatch = block.match(/^\s*(?:SORU\s*)?(\d{1,2})\s*[\.\-\)]\s*/i);
+            const numMatch = block.match(/^\s*(?:SORU\s*)?(\d{1,3})\s*[\.\-\)]\s*/i);
             if (numMatch) {
                 qObj.number = parseInt(numMatch[1], 10) || (idx + 1);
             }
@@ -942,6 +1048,33 @@
         }
         announceGuidance(parts.join(' '), { force: true, bannerState: 'centered' });
     }
+
+    function readCurrentExamQuestionAloud() {
+        if (!Array.isArray(state.examQuestions) || state.examQuestions.length === 0) {
+            announceGuidance('Henüz okunmuş bir sayfa veya soru bulunmuyor.', { force: true, bannerState: 'warning' });
+            return;
+        }
+        const idx = Math.max(0, Math.min(state.examQuestions.length - 1, state.currentExamIndex || 0));
+        state.currentExamIndex = idx;
+        const q = state.examQuestions[idx];
+        if (!q) return;
+
+        if (Array.isArray(state.activePdfPages) && state.activePdfPages.length > 0 && state.activePdfBookmarkKey) {
+            try {
+                const bmMap = JSON.parse(localStorage.getItem('mikyas_pdf_bookmarks_v1') || '{}');
+                bmMap[state.activePdfBookmarkKey] = idx + 1;
+                localStorage.setItem('mikyas_pdf_bookmarks_v1', JSON.stringify(bmMap));
+            } catch (_) {}
+        }
+
+        const hasOpts = Boolean(q.options && (q.options.A || q.options.B || q.options.C || q.options.D || q.options.E));
+        if (hasOpts) {
+            speakCurrentQuestionStem();
+        } else {
+            announceGuidance(q.stem || 'Bu sayfada okunabilir metin bulunamadı.', { force: true, bannerState: 'centered' });
+        }
+    }
+    window.readCurrentExamQuestionAloud = readCurrentExamQuestionAloud;
 
     // =========================================================================
     // 2. MATEMATİKSEL RENK UZAYI (sRGB -> XYZ -> CIELAB ΔE) VE VON KRIES BEYAZ DENGESİ
@@ -2138,7 +2271,9 @@
                 state.lastLiveSpokenAt = tNow;
 
                 const centerColName = metrics.centerColor ? metrics.centerColor.name : '';
-                const liveBanknote = detectTurkishBanknoteDetailsFromText(liveText, centerColName);
+                const liveHasExamOptions = state.mode === 'exam_reader' ||
+                    parseExamQuestionsAndOptions(liveText).some(q => q.options && (q.options.A || q.options.B || q.options.C));
+                const liveBanknote = liveHasExamOptions ? null : detectTurkishBanknoteDetailsFromText(liveText, centerColName);
                 if (liveBanknote && !liveBanknote.partialOnly) {
                     showDetectedResult('💵 Canlı Kamerada Kağıt Para Okundu', `${liveBanknote.label}\nOkunan Metin: ${liveText}`);
                     announceGuidance(`Kamerada ${liveBanknote.label} kağıt para algılandı.`, { force: true, bannerState: 'centered' });
@@ -6344,7 +6479,7 @@
             }
         );
 
-        if (!state.isProcessingOcr) {
+        const runOcrPass = async () => {
             state.isProcessingOcr = true;
             try {
                 let splitInfo = { isTwoColumn: false, canvases: [capCanvas] };
@@ -6707,11 +6842,17 @@
                     return;
                 }
 
+                // EVRENSEL SINAV ÖN KONTROLÜ: Matematik/tarih sorularında "200 Türk Lirası", "Yunus Emre", "Cahit Arf" gibi ifadeler
+                // geçtiğinde sınav sorusunu yanlışlıkla "Kağıt Para" sanmamak için A-B-C-D-E şık varlığını önce kontrol et!
+                const parsedQuestions = parseExamQuestionsAndOptions((verifiedMultilineText || cleanText).trim());
+                const hasDetectedExamOptions = parsedQuestions.length > 0 && Boolean(parsedQuestions[0].options.A || parsedQuestions[0].options.B || parsedQuestions[0].options.C);
+                const skipBanknoteForExam = (state.mode === 'exam_reader') || hasDetectedExamOptions;
+
                 // ÖZEL MOD 5 (PARA SAYMA VE TÜM GENEL MODLAR): KAĞIT PARA ALGILANDIĞINDA SADECE 5. MODDA TOPLAMA EKLE, DİĞER MODLARDA SADECE SÖYLE
                 const centerColName = metrics.centerColor ? metrics.centerColor.name : '';
-                let banknoteDetails = detectTurkishBanknoteDetailsFromText(cleanText, centerColName);
-                const hasBanknoteWordsInText = /L[İI]RASI\b|T[ÜU]RK\s*L[İI]RA|MERKEZ\s*BANK|CUMHUR[İI]YET\s*MERKEZ/i.test(cleanText || '');
-                if (!banknoteDetails && (state.mode === 'color_cloth' || hasBanknoteWordsInText)) {
+                let banknoteDetails = skipBanknoteForExam ? null : detectTurkishBanknoteDetailsFromText(cleanText, centerColName);
+                const hasBanknoteWordsInText = !skipBanknoteForExam && /L[İI]RASI\b|T[ÜU]RK\s*L[İI]RA|MERKEZ\s*BANK|CUMHUR[İI]YET\s*MERKEZ/i.test(cleanText || '');
+                if (!banknoteDetails && !skipBanknoteForExam && (state.mode === 'color_cloth' || hasBanknoteWordsInText)) {
                     const rotatedCheck = await recognizeBanknoteMultiOrientation(capCanvas, centerColName);
                     if (rotatedCheck && rotatedCheck.partialOnly) {
                         announceGuidance('Kağıt parayı algıladım ancak rakam kısmı parmağınızın altında veya ekranın dışında kalmış. Lütfen parayı düzeltip kenarından tutarak tekrar gösterin.', {
@@ -6779,8 +6920,6 @@
 
                 // EVRENSEL SINAV VE DÜZ METİN OKUYUCU: Hangi genel modda olunursa olunsun A-B-C-D-E şıklı soru varsa kumandayı açar;
                 // şıklı soru yoksa kullanıcıyı "şıklı soru algılanmadı" diye uyarmak yerine gördüğü her yazıyı ve akıllı bulguları doğrudan okur!
-                const parsedQuestions = parseExamQuestionsAndOptions((verifiedMultilineText || cleanText).trim());
-                const hasDetectedExamOptions = parsedQuestions.length > 0 && Boolean(parsedQuestions[0].options.A || parsedQuestions[0].options.B || parsedQuestions[0].options.C);
 
                 if (hasDetectedExamOptions || state.mode === 'exam_reader') {
                     if (parsedQuestions.length > 0) {
@@ -6866,7 +7005,10 @@
             } finally {
                 state.isProcessingOcr = false;
             }
-        }
+        };
+
+        state.photoAnalysisChain = (state.photoAnalysisChain || Promise.resolve()).then(runOcrPass, runOcrPass);
+        await state.photoAnalysisChain;
     }
 
     function isVideoFile(file) {
@@ -6933,6 +7075,7 @@
 
             // Kaldığı sayfayı hatırlama (PDF Yer İmi Hafızası)
             const pdfKey = `${file.name || 'belge.pdf'}_${totalPages}`;
+            state.activePdfBookmarkKey = pdfKey;
             let savedBookmarkPage = 1;
             try {
                 const bmMap = JSON.parse(localStorage.getItem('mikyas_pdf_bookmarks_v1') || '{}');
@@ -6946,15 +7089,67 @@
                 let pageText = '';
                 let usedOcrOnScannedPage = false;
 
-                // 1. Önce dijital metin katmanını (varsa 20ms içinde) çıkar
+                // 1. Önce dijital metin katmanını (satır sonlarını ve varsa çift sütun düzenini koruyarak) çıkar
                 try {
+                    const baseVp = page.getViewport({ scale: 1.0 });
+                    const pageW = (baseVp && baseVp.width) ? baseVp.width : 612;
                     const textContent = await page.getTextContent();
-                    if (textContent && Array.isArray(textContent.items)) {
-                        pageText = textContent.items
-                            .map(item => String(item.str || ''))
-                            .join(' ')
-                            .replace(/\s+/g, ' ')
-                            .trim();
+                    if (textContent && Array.isArray(textContent.items) && textContent.items.length > 0) {
+                        const positioned = [];
+                        for (let ti = 0; ti < textContent.items.length; ti++) {
+                            const it = textContent.items[ti];
+                            const s = String(it.str || '');
+                            if (!s.trim() && !it.hasEOL) continue;
+                            const tr = Array.isArray(it.transform) ? it.transform : [1, 0, 0, 1, 0, 0];
+                            positioned.push({
+                                str: s,
+                                x: typeof tr[4] === 'number' ? tr[4] : 0,
+                                y: typeof tr[5] === 'number' ? tr[5] : 0,
+                                w: typeof it.width === 'number' ? it.width : (s.length * 5.5),
+                                hasEOL: Boolean(it.hasEOL)
+                            });
+                        }
+
+                        const buildLinesFromItems = (itemsSubset) => {
+                            if (itemsSubset.length === 0) return '';
+                            const sorted = itemsSubset.slice().sort((a, b) => {
+                                if (Math.abs(b.y - a.y) > 4.2) return b.y - a.y;
+                                return a.x - b.x;
+                            });
+                            const linesOut = [];
+                            let curLine = [sorted[0]];
+                            for (let k = 1; k < sorted.length; k++) {
+                                const prev = curLine[curLine.length - 1];
+                                const cur = sorted[k];
+                                if (Math.abs(cur.y - prev.y) <= 4.2 && !prev.hasEOL) {
+                                    curLine.push(cur);
+                                } else {
+                                    curLine.sort((a, b) => a.x - b.x);
+                                    linesOut.push(curLine.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim());
+                                    curLine = [cur];
+                                }
+                            }
+                            if (curLine.length > 0) {
+                                curLine.sort((a, b) => a.x - b.x);
+                                linesOut.push(curLine.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim());
+                            }
+                            return linesOut.filter(Boolean).join('\n');
+                        };
+
+                        const midLeft = pageW * 0.46;
+                        const midRight = pageW * 0.54;
+                        const crossingItems = positioned.filter(it => it.str.trim().length > 2 && it.x < midRight && (it.x + it.w) > midLeft);
+                        const leftColItems = positioned.filter(it => (it.x + it.w * 0.5) <= pageW * 0.50);
+                        const rightColItems = positioned.filter(it => (it.x + it.w * 0.5) > pageW * 0.50);
+
+                        if (crossingItems.length <= 1 && leftColItems.length >= 4 && rightColItems.length >= 4) {
+                            pageText = [buildLinesFromItems(leftColItems), buildLinesFromItems(rightColItems)]
+                                .filter(Boolean)
+                                .join('\n\n')
+                                .trim();
+                        } else {
+                            pageText = buildLinesFromItems(positioned).trim();
+                        }
                     }
                 } catch (_) {}
 
@@ -7024,10 +7219,10 @@
                 state.mode = 'exam_reader';
                 state.modePanelOpen = true;
                 filterModesByLifeCategory('is_egitim', { forceOpen: true, silent: true });
-            } else if (pdfPageVirtualQuestions.length > 1) {
-                // Çok sayfalı normal PDF'lerde de Önceki / Sonraki kumandasını ve Sol/Sağ ok tuşlarını sayfa çevirici olarak aktif et!
+            } else if (pdfPageVirtualQuestions.length >= 1) {
+                // Tek veya çok sayfalı normal PDF'lerde de Bu Sayfayı Oku / Önceki / Sonraki kumandasını ve yön tuşlarını aktif et!
                 state.examQuestions = pdfPageVirtualQuestions;
-                state.currentExamIndex = Math.max(0, savedBookmarkPage - 1);
+                state.currentExamIndex = Math.max(0, Math.min(pdfPageVirtualQuestions.length - 1, savedBookmarkPage - 1));
                 updateExamRemoteUI();
                 state.mode = 'exam_reader';
                 state.modePanelOpen = true;
@@ -7105,30 +7300,37 @@
     }
 
     function loadImageDataUrlAndAnalyze(dataUrl, label = 'Paylaşılan Fotoğraf') {
-        const img = new Image();
-        img.onload = async () => {
-            const capCanvas = document.createElement('canvas');
-            const maxDim = 1280;
-            let w = img.naturalWidth || img.width || 800;
-            let h = img.naturalHeight || img.height || 600;
-            if (w > maxDim || h > maxDim) {
-                const ratio = Math.min(maxDim / w, maxDim / h);
-                w = Math.round(w * ratio);
-                h = Math.round(h * ratio);
-            }
-            capCanvas.width = w;
-            capCanvas.height = h;
-            capCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            await analyzePhotoCanvasAndDescribe(capCanvas, label);
-        };
-        img.onerror = () => {
-            state.isProcessingOcr = false;
-            announceGuidance('Seçilen görsel dosyası okunamadı veya bozuk. Lütfen başka bir fotoğraf seçin.', {
-                force: true,
-                bannerState: 'warning'
-            });
-        };
-        img.src = dataUrl;
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = async () => {
+                try {
+                    const capCanvas = document.createElement('canvas');
+                    const maxDim = 1280;
+                    let w = img.naturalWidth || img.width || 800;
+                    let h = img.naturalHeight || img.height || 600;
+                    if (w > maxDim || h > maxDim) {
+                        const ratio = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+                    capCanvas.width = w;
+                    capCanvas.height = h;
+                    capCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    await analyzePhotoCanvasAndDescribe(capCanvas, label);
+                } finally {
+                    resolve(true);
+                }
+            };
+            img.onerror = () => {
+                state.isProcessingOcr = false;
+                announceGuidance('Seçilen görsel dosyası okunamadı veya bozuk. Lütfen başka bir fotoğraf seçin.', {
+                    force: true,
+                    bannerState: 'warning'
+                });
+                resolve(false);
+            };
+            img.src = dataUrl;
+        });
     }
     window.loadImageDataUrlAndAnalyze = loadImageDataUrlAndAnalyze;
 
@@ -7388,15 +7590,16 @@
             const conf = typeof ln.confidence === 'number'
                 ? ln.confidence
                 : (typeof ocrRes.data.confidence === 'number' ? ocrRes.data.confidence : 75);
-            if (conf < 38) continue;
 
             const raw = repairTurkishOcrConfusions(String(ln.text || '').replace(/\s+/g, ' ').trim());
             if (!raw) continue;
 
             // Kısa kapı/kat numaraları ("5", "12", "B1", "Z"), kısa markalar ("LG"), arıza kodları ("E4", "F2")
-            // ve kısa sınav şıkları ("A) 5", "B) -2") elenmesin!
+            // ve tek rakamlı matematik şıkları ("A) 5", "B) -2", "4) 5") düşük Tesseract sözlük güveniyle elenmesin!
+            const isShortExamOption = /^(?:[\(\[]?[A-Ea-e480][\)\]\.\-:]\s*[-+]?[\p{L}\p{N}]+)/u.test(raw) && conf >= 16;
+            if (conf < 38 && !isShortExamOption) continue;
+
             const isShortValidToken = /^[\p{L}\p{N}]{1,3}$/u.test(raw) && conf >= 42;
-            const isShortExamOption = /^(?:[\(\[]?[A-Ea-e][\)\]\.\-:]\s*\S+)/.test(raw) && conf >= 38;
 
             if (!isShortValidToken && !isShortExamOption) {
                 const alphaNumMatches = raw.match(/[\p{L}\p{N}]/gu) || [];
@@ -11499,7 +11702,8 @@
                 19: 'sock_outfit_check',
                 20: 'where_am_i',
                 21: 'step_calorie_guide',
-                22: 'cooking_guide'
+                22: 'cooking_guide',
+                23: 'ara_ve_bul'
             }[num];
             if (modeByNumber) {
                 setMode(modeByNumber);
@@ -11763,6 +11967,19 @@
             }
             setMode('song_finder');
             return 'song_finder';
+        }
+
+        // 12.B Ara ve Bul — Akıllı Alışveriş ve Mağaza Karşılaştırma Senaryosu
+        if (/(?:ara\s*ve\s*bul|aravebul|alışveriş\s*modülü|alışveriş\s*asistanı|mağaza\s*karşılaştır|fiyat\s*karşılaştır|en\s*ucuz\s*nerede|en\s*ucuz\s*bul)/u.test(q)) {
+            let prodQ = q
+                .replace(/(?:ara\s*ve\s*bul|aravebul|alışveriş\s*modülü|alışveriş\s*asistanı|mağaza\s*karşılaştır|fiyat\s*karşılaştır|en\s*ucuz\s*nerede|en\s*ucuz\s*bul|aç|başlat|bölümü|modülü)/gu, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            setMode('ara_ve_bul', { silentAnnouncement: prodQ.length >= 2 });
+            if (prodQ.length >= 2 && typeof window.runVoiceLensAraVeBulSearch === 'function') {
+                window.runVoiceLensAraVeBulSearch(prodQ);
+            }
+            return 'ara_ve_bul';
         }
 
         // 13. Sınav ve Test Okuyucu & Sesli Şık / Soru Kumandası Senaryosu
@@ -13791,7 +14008,8 @@
             'where_am_i': el.whereAmIPanel,
             'step_calorie_guide': el.stepCaloriePanel,
             'cooking_guide': el.cookingGuidePanel,
-            'door_elevator_lcd': el.applianceDegreePanel
+            'door_elevator_lcd': el.applianceDegreePanel,
+            'ara_ve_bul': el.araVeBulPanel
         };
         const usesCameraActionPanel = !modePanelMap[activeMode];
 
@@ -13856,6 +14074,9 @@
         }
         if (el.applianceDegreePanel) {
             el.applianceDegreePanel.hidden = !(allowSubPanel && activeMode === 'door_elevator_lcd');
+        }
+        if (el.araVeBulPanel) {
+            el.araVeBulPanel.hidden = !(allowSubPanel && activeMode === 'ara_ve_bul');
         }
         if (el.targetFilterSection) {
             el.targetFilterSection.hidden = !(allowSubPanel && (activeMode === 'explorer' || activeMode === 'qr_screen'));
@@ -14137,6 +14358,18 @@
             warnings: [
                 'Mutfak Güvenliği Uyarısı: Telefonunuzu yanan ocak gözünün, sıcak fırın kapağının veya su ve yağ sıçrayabilecek tencerenin hemen yanına koymayın; tezgahın güvenli ve kuru bir köşesinde tutun. Ocak ve kesici alet kullanırken azami dikkat gösterin.'
             ]
+        },
+        'ara_ve_bul': {
+            title: '23. Bölüm: Ara ve Bul — Akıllı Alışveriş, Mağaza Karşılaştırma ve Satıcı Güvenlik Asistanı',
+            summary: 'Trendyol, Hepsiburada, Amazon Türkiye, Vatan, MediaMarkt, Teknosa, N11, Pazarama, İtopya ve PttAVM üzerinde aradığınız ürünü fiyat, birim fiyat ve mağaza puanına göre karşılaştırır; kablo veya kılıf gibi alakasız aksesuarları ve düşük puanlı riskli satıcıları otomatik eler, canlı alışveriş sepetinizi toplar.',
+            steps: [
+                '1. Adım: Arama kutusuna ürün adını yazın, Sesle Ürün Ara düğmesiyle söyleyin veya Kameradan Ürün Okut düğmesiyle elinizdeki ürün etiketini okutun.',
+                '2. Adım: En ucuzdan en pahalıya veya mağaza puanına göre süzün; En İyi Teklifi Oku veya Satıcı Denetimini Dinle düğmesiyle kutusuz/hasarlı kargo riski ve birim fiyat analizini dinleyin.',
+                '3. Adım: Sepete Ekle düğmesiyle ürünleri canlı sepetinize ekleyip toplam TL tutarını takip edin veya doğrudan resmi mağaza sayfasına geçin.'
+            ],
+            warnings: [
+                'Alışveriş Güvenliği Uyarısı: Ödeme işlemini daima yönlendirildiğiniz resmi mağazanın kendi güvenli sayfasında kontrol ederek tamamlayın; düşük puanlı ve kutusuz gönderim uyarısı bulunan satıcılardan sıvı veya kırılabilir ürün alırken dikkatli olun.'
+            ]
         }
     };
 
@@ -14168,15 +14401,29 @@
     }
 
     function setModalBackgroundAriaHidden(isHidden) {
+        const targets = [];
+        const headerEl = document.querySelector('header.app-header');
+        const footerEl = document.querySelector('footer.app-footer');
+        if (headerEl) targets.push(headerEl);
+        if (footerEl) targets.push(footerEl);
+
         const mainEl = document.getElementById('main-controls');
-        if (!mainEl || !mainEl.children) return;
-        for (let i = 0; i < mainEl.children.length; i++) {
-            const child = mainEl.children[i];
-            if (!child || child.id === 'mode-onboarding-backdrop') continue;
+        if (mainEl && mainEl.children) {
+            for (let i = 0; i < mainEl.children.length; i++) {
+                const child = mainEl.children[i];
+                if (!child || child.id === 'mode-onboarding-backdrop') continue;
+                targets.push(child);
+            }
+        }
+
+        for (let i = 0; i < targets.length; i++) {
+            const node = targets[i];
             if (isHidden) {
-                child.setAttribute('aria-hidden', 'true');
+                node.setAttribute('aria-hidden', 'true');
+                try { node.inert = true; } catch (_) {}
             } else {
-                child.removeAttribute('aria-hidden');
+                node.removeAttribute('aria-hidden');
+                try { node.inert = false; } catch (_) {}
             }
         }
     }
@@ -14344,7 +14591,7 @@
                 }
             }
         }
-        const nonCameraModes = new Set(['qibla_compass', 'song_finder', 'step_calorie_guide', 'cooking_guide']);
+        const nonCameraModes = new Set(['qibla_compass', 'song_finder', 'step_calorie_guide', 'cooking_guide', 'ara_ve_bul']);
         if (nonCameraModes.has(newMode) && state.flashMode === 'auto') {
             tryEnableHardwareTorch(false);
         } else if (newMode === 'anomaly_led' && state.isRunning && state.flashMode === 'auto') {
@@ -14401,7 +14648,8 @@
             'sock_outfit_check': '19. Bölüm: Çorap Eşleştirici, Kıyafet Renk Uyumu ve Leke Kontrolü açıldı. İki çorabı yan yana kameraya tutup Boşluk tuşuna basın; renk eşleşmesini ve yüzey leke durumunu bildireceğim.',
             'where_am_i': '20. Bölüm: Konum, Açık Adres ve Çevre Tabelası Bildirimi açıldı. Bulunduğunuz cadde ve sokak bilgisi sorgulanıyor.',
             'step_calorie_guide': `21. Bölüm: Sesli Adım Sayacı ve Besin Değeri Rehberi açıldı. Bugün ${state.dailySteps || 0} adım attınız. Yürüyüş sırasında adımlarınız otomatik olarak sayılır; ayrıca besin adını söyleyerek veya ürün paketini kameraya okutarak kalori bilgisini öğrenebilirsiniz.`,
-            'cooking_guide': '22. Bölüm: Adım Adım Sesli Yemek Tarifleri Rehberi açıldı. İstediğiniz tarifi listeden seçin veya mevcut malzemeleri söyleyin; malzeme ölçülerini ve hazırlanış adımlarını sırayla seslendireceğim.'
+            'cooking_guide': '22. Bölüm: Adım Adım Sesli Yemek Tarifleri Rehberi açıldı. İstediğiniz tarifi listeden seçin veya mevcut malzemeleri söyleyin; malzeme ölçülerini ve hazırlanış adımlarını sırayla seslendireceğim.',
+            'ara_ve_bul': '23. Bölüm: Ara ve Bul Akıllı Alışveriş ve Mağaza Karşılaştırma Asistanı açıldı. Aradığınız ürünü yazın, sesle söyleyin veya kameradan etiketini okutun; mağazaları en ucuz fiyata ve mağaza güvenlik puanına göre karşılaştırayım.'
         }[newMode];
 
         if (modeAnnouncement && !silentAnnouncement) {
@@ -14786,6 +15034,10 @@
 
     el.btnExamStem.addEventListener('click', speakCurrentQuestionStem);
     el.btnExamAll.addEventListener('click', speakEntireQuestionAndOptions);
+    const btnExamGuide = document.getElementById('btn-exam-guide');
+    if (btnExamGuide) {
+        btnExamGuide.addEventListener('click', () => openModeOnboardingModal('exam_reader', true));
+    }
 
         ['A', 'B', 'C', 'D', 'E'].forEach(letter => {
         if (el.optBtns[letter]) {
@@ -15128,6 +15380,42 @@
 
     window.addEventListener('keydown', (ev) => {
         markUserInteraction();
+        const onboardingBackdropEl = document.getElementById('mode-onboarding-backdrop');
+        const isOnboardingOpen = Boolean(onboardingBackdropEl && !onboardingBackdropEl.hidden);
+
+        if (isOnboardingOpen) {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                stopAllSpeechImmediately();
+                acceptActiveModeOnboarding();
+                return;
+            }
+            if (ev.key === 'Control') {
+                stopAllSpeechImmediately();
+                return;
+            }
+            if (ev.key === 'Tab') {
+                const dialogEl = document.getElementById('mode-onboarding-dialog');
+                const focusables = dialogEl
+                    ? Array.from(dialogEl.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'))
+                    : [];
+                if (focusables.length > 0) {
+                    const first = focusables[0];
+                    const last = focusables[focusables.length - 1];
+                    if (ev.shiftKey && (document.activeElement === first || document.activeElement === dialogEl)) {
+                        ev.preventDefault();
+                        last.focus();
+                    } else if (!ev.shiftKey && document.activeElement === last) {
+                        ev.preventDefault();
+                        first.focus();
+                    }
+                }
+                return;
+            }
+            // Bilgilendirme penceresi açıkken yalnızca odaklanmış modal düğmesinin Enter/Boşluk tıklamasına izin ver; arka plan kısayollarını engelle
+            return;
+        }
+
         if (ev.key === 'Escape' || ev.key === 'Control') {
             stopAllSpeechImmediately();
             return;
@@ -15268,7 +15556,7 @@
         try {
             const urlParams = new URLSearchParams(window.location.search || '');
             const requestedMode = urlParams.get('mode');
-            if (requestedMode && MODE_DESCRIPTIONS[requestedMode]) {
+            if (requestedMode && MODE_ONBOARDING_GUIDES[requestedMode]) {
                 initialRequestedMode = requestedMode;
             }
         } catch (_) {}
@@ -15278,8 +15566,8 @@
                 openModeOnboardingModal(initialRequestedMode, false);
             }
         } else {
+            state.modePanelOpen = true;
             filterModesByLifeCategory('is_egitim', { forceOpen: true, silent: true });
-            state.modePanelOpen = false;
             syncModePanelsVisibility(state.mode);
         }
         updateExamRemoteUI();
@@ -15411,6 +15699,33 @@
         }
     })();
 
+
+    window.mikyasAnnounceAraVeBul = function (msg, forceSpeak) {
+        if (!msg) return;
+        announceGuidance(String(msg), { force: Boolean(forceSpeak), bannerState: 'normal' });
+    };
+
+    window.mikyasCaptureForAraVeBul = async function () {
+        if (!state.isRunning) {
+            await startCamera();
+        }
+        announceGuidance('Ürün etiketi okunuyor, lütfen telefonu etikete sabit tutun...', { force: true, bannerState: 'normal' });
+        await captureAndDescribePhoto(false);
+        const raw = (el.resultText && el.resultText.textContent) ? el.resultText.textContent : (state.lastStoryText || '');
+        const cleaned = String(raw || '')
+            .replace(/Okunan Metin:|Fotoğraf Betimlemesi:|Detaylar:/gi, ' ')
+            .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .split(' ')
+            .slice(0, 5)
+            .join(' ');
+        if (cleaned.length >= 2 && typeof window.runVoiceLensAraVeBulSearch === 'function') {
+            window.runVoiceLensAraVeBulSearch(cleaned);
+        } else {
+            announceGuidance('Etiket üzerinde net bir ürün adı okunamadı; ürünü biraz yaklaştırıp tekrar deneyebilir veya sesle söyleyebilirsiniz.', { force: true, bannerState: 'warn' });
+        }
+    };
 
     /* SUB_GROUP_ACCORDION_CONTROLLER */
     (function setupSubGroupAccordions() {

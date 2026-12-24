@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <title>Ara ve Bul — Erişilebilir Akıllı Alışveriş ve Mağaza Karşılaştırma Asistanı</title>
+    <meta name="description" content="Görme engelliler ve NVDA/TalkBack kullanıcıları için reklamsız, tablosuz, çoklu mağaza fiyat karşılaştırma, mağaza puanı süzgeci ve yapay zeka satıcı güvenlik asistanı.">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <a href="#product-search-input" class="skip-link">Doğrudan Ürün Arama Kutusuna Atla</a>
+
+    <div id="sr-live-polite" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    <div id="sr-live-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+    <div class="app-shell">
+        <nav class="top-bar" aria-label="Üst Gezinme Çubuğu">
+            <a href="../index.html" class="nav-link-btn" aria-label="Mikyas Studio Ana Sayfasına Dön">← Mikyas Studio</a>
+            <a href="../kamera_asistan/index.html" class="nav-link-btn" aria-label="VoiceLens Kamera Asistanına Geç">📷 VoiceLens Asistanı</a>
+            <button type="button" id="btn-toggle-tts" class="btn" aria-pressed="false" aria-label="Otomatik Sesli Spikeri Aç veya Kapat — Şu An: Kapalı (NVDA Ekran Okuyucu Öncelikli)">🔊 Oto Spiker: Kapalı (NVDA Uyumlu)</button>
+        </nav>
+
+        <header class="hero-box">
+            <h1>🔍 Ara ve Bul — Akıllı Alışveriş ve Mağaza Müfettişi</h1>
+            <p>Trendyol, Hepsiburada, Amazon Türkiye, Vatan, MediaMarkt, Teknosa, N11, Pazarama, İtopya ve PttAVM üzerinde en ucuz ve en güvenilir mağazayı reklamsız, tablosuz düz maddelerle bulun.</p>
+        </header>
+
+        <main id="main-content">
+            <section class="panel-card" aria-labelledby="search-section-heading">
+                <h2 id="search-section-heading">1. Ürün Arama ve Akıllı Güvenlik Filtreleri</h2>
+
+                <form id="search-form" class="search-row" role="search" aria-label="Çoklu Mağaza Ürün Arama Formu">
+                    <input type="search" id="product-search-input" class="search-input" placeholder="Örn: bilgisayar, böğürtlen kolonya, dijital piyano, zeytinyağı..." aria-label="Aramak istediğiniz ürünün adını yazın (Kısayol: Alt + A)" autocomplete="off">
+                    <button type="submit" id="btn-run-search" class="btn btn-primary" aria-label="Tüm Mağazalarda Ara ve Karşılaştır">🔍 Ara ve Karşılaştır</button>
+                    <button type="button" id="btn-voice-query" class="btn btn-amber" aria-label="Aradığınız Ürünü Mikrofonla Sesli Söyleyin">🎤 Sesle Söyle</button>
+                </form>
+
+                <div class="filter-grid" role="group" aria-label="Sıralama ve Mağaza Güvenlik Filtreleri">
+                    <div class="field-group">
+                        <label for="sort-mode-select">Sıralama Ölçütü:</label>
+                        <select id="sort-mode-select" class="select-ctrl" aria-label="Ürünleri Sıralama Ölçütünü Seçin">
+                            <option value="smart_trust">Fiyat ve Güven Dengesi (Önerilen — Alt+4)</option>
+                            <option value="price_asc">En Ucuzdan En Pahalıya (Alt+1)</option>
+                            <option value="price_desc">En Pahalıdan En Ucuza (Alt+2)</option>
+                            <option value="rating_desc">Mağaza Puanı En Yüksekten (Alt+3)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="min-rating-select">Mağaza Puanı Güven Barajı:</label>
+                        <select id="min-rating-select" class="select-ctrl" aria-label="En Düşük Mağaza Puanı Güven Barajını Seçin">
+                            <option value="4.5" selected>En Az 4,5 Puan (Riskli Satıcıları Gizle)</option>
+                            <option value="4.8">En Az 4,8 Puan (Sadece Çok Güvenilirler)</option>
+                            <option value="4.0">En Az 4,0 Puan</option>
+                            <option value="0">Tüm Mağazaları Göster (Riskli Satıcıları Uyar)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="accessory-filter-select">Akıllı Aksesuar Ayıklayıcı:</label>
+                        <select id="accessory-filter-select" class="select-ctrl" aria-label="Kablo ve Kılıf Gibi Ucuz Aksesuarları Ayıklama Ayarı">
+                            <option value="exclude" selected>Açık (Kablo, Kılıf ve Çanta Çöpünü Ele)</option>
+                            <option value="include">Kapalı (Aksesuarları da Göster)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="quick-chips" role="group" aria-label="Tek Tuşla Örnek Hızlı Aramalar">
+                    <button type="button" class="chip-btn" data-quick-query="bilgisayar">💻 Bilgisayar Karşılaştır</button>
+                    <button type="button" class="chip-btn" data-quick-query="böğürtlen kolonya">🟣 Böğürtlen Kolonya (Birim Fiyat &amp; Satıcı Denetimi)</button>
+                    <button type="button" class="chip-btn" data-quick-query="dijital piyano">🎹 Dijital Piyano</button>
+                    <button type="button" class="chip-btn" data-quick-query="zeytinyağı">🫒 Zeytinyağı (Litre Hesabı)</button>
+                    <button type="button" class="chip-btn" data-quick-query="kahve makinesi">☕ Kahve Makinesi</button>
+                </div>
+            </section>
+
+            <section class="panel-card" aria-labelledby="results-heading">
+                <h2 id="results-heading" tabindex="-1">2. Karşılaştırma Sonuçları ve Yapay Zeka Satıcı Denetimi</h2>
+                <div id="search-status-banner" class="status-banner" role="status" aria-live="polite">
+                    Arama yapmak için yukarıdaki kutuya ürün adını yazıp Enter tuşuna basın veya hızlı örnek düğmelerinden birini seçin.
+                </div>
+                <div class="offer-actions" style="margin-bottom: 1rem;">
+                    <button type="button" id="btn-speak-best-offer" class="btn btn-success" aria-label="Bulunan En Uygun ve En Güvenli Teklifi Sesli Özetle (Kısayol: Alt + O)">🗣️ En İyi Teklifi Sesli Özetle (Alt+O)</button>
+                    <button type="button" id="btn-stop-audio" class="btn" aria-label="Sesli Okumayı Hemen Durdur (Kısayol: Escape)">🔇 Sesi Sustur (Esc)</button>
+                </div>
+                <ul id="offers-list" class="offer-list" aria-label="Bulunan Ürün Teklifleri Listesi"></ul>
+            </section>
+
+            <section class="panel-card" aria-labelledby="gateway-heading">
+                <h2 id="gateway-heading">3. 12 Büyük Mağazada Canlı Fiyat Sıralı Doğrudan Arama Geçidi</h2>
+                <p style="margin-top:0; color:#cbd5e1;">Aradığınız ürünü seçtiğiniz sıralama ölçütüyle (örneğin doğrudan en ucuzdan sıralanmış olarak) istediğiniz resmi mağazada tek tuşla yeni sekmede açabilirsiniz:</p>
+                <ul id="store-gateway-list" class="store-gateway-grid" aria-label="12 Resmi Mağaza Doğrudan Fiyat Sıralı Bağlantıları"></ul>
+            </section>
+
+            <section class="panel-card" aria-labelledby="cart-heading">
+                <h2 id="cart-heading">4. Canlı Sesli Alışveriş Sepetim ve Bütçe Toplamı</h2>
+                <div id="cart-summary-banner" class="status-banner" role="status">
+                    Alışveriş sepetiniz şu an boş.
+                </div>
+                <div class="offer-actions" style="margin-bottom: 0.9rem;">
+                    <button type="button" id="btn-speak-cart" class="btn btn-primary" aria-label="Sepetteki Ürünleri ve Genel Toplam TL Tutarını Sesli Oku (Kısayol: Alt + S)">🛒 Sepet Toplamını Dinle (Alt+S)</button>
+                    <button type="button" id="btn-clear-cart" class="btn btn-danger" aria-label="Alışveriş Sepetini Tamamen Temizle">🗑️ Sepeti Temizle</button>
+                </div>
+                <ul id="cart-items-list" class="cart-list" aria-label="Sepete Eklenen Ürünler"></ul>
+            </section>
+
+            <section class="panel-card" aria-labelledby="ai-settings-heading">
+                <h2 id="ai-settings-heading">5. İsteğe Bağlı Canlı Gemini Google Arama Anahtarı ve Klavye Kısayolları</h2>
+                <details>
+                    <summary style="cursor:pointer; font-weight:700; color:#38bdf8; padding:0.4rem 0;">⚙️ Canlı Google Alışveriş Yapay Zeka Anahtarı ve NVDA Kısayol Rehberi (Aç / Kapat)</summary>
+                    <div style="margin-top:0.85rem;">
+                        <p style="margin-top:0;">İsteğe bağlı kendi Gemini API anahtarınızı girdiğinizde Ara ve Bul, Google Arama üzerinden Türkiye'deki mağazaları anlık tarar. Anahtar yalnızca sizin cihazınızın yerel hafızasında tutulur.</p>
+                        <div class="search-row">
+                            <input type="text" id="gemini-api-key-input" class="search-input" placeholder="İsteğe bağlı Gemini API anahtarınız (AIza...)" aria-label="İsteğe bağlı Gemini API anahtarınızı girin" autocomplete="off">
+                            <button type="button" id="btn-save-api-key" class="btn btn-success" aria-label="Gemini API Anahtarını Cihaza Kaydet">💾 Anahtarı Kaydet</button>
+                        </div>
+                        <ul class="offer-details" aria-label="NVDA ve Klavye Kısayolları Listesi">
+                            <li>Alt + A: Ürün arama kutusuna anında odaklanır.</li>
+                            <li>Alt + 1: En ucuzdan en pahalıya sıralar.</li>
+                            <li>Alt + 2: En pahalıdan en ucuza sıralar.</li>
+                            <li>Alt + 3: Mağaza puanı en yüksekten sıralar.</li>
+                            <li>Alt + 4: Fiyat ve güven dengesine göre sıralar.</li>
+                            <li>Alt + O: Bulunan en iyi ve en güvenli teklifi sesli özetler.</li>
+                            <li>Alt + S: Alışveriş sepetindeki ürün sayısını ve toplam TL tutarını seslendirir.</li>
+                            <li>H Harfi (NVDA Tarama Kipinde): Ürün teklif başlıkları arasında tek tuşla gezinir.</li>
+                            <li>Escape: Sesli spikeri anında susturur.</li>
+                        </ul>
+                    </div>
+                </details>
+            </section>
+        </main>
+    </div>
+
+    <script src="js/ara-ve-bul-core.js?v=1.0"></script>
+    <script src="js/ara-ve-bul-ui.js?v=1.0"></script>
+</body>
+</html>

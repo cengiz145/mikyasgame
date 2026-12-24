@@ -59,7 +59,7 @@
             <button type="button" id="btn-upload-photo" class="primary-btn dark-grad-btn" aria-label="Telefon Galerisinden veya WhatsApp'tan Gelen Bir Fotoğrafı, Videoyu ya da PDF Belgesini Seçip Sayfa Sayfa Detaylı Betimlet ve Okut (Kısayol: M)">
                 <span class="btn-icon" aria-hidden="true">🖼️</span><span class="btn-text">Galeri / PDF Oku</span>
             </button>
-            <button type="button" id="btn-smart-voice-intent" class="secondary-btn ctrl-span-full-mobile" aria-label="22 Bölüm Arasından İstediğinizi Sesle Söyleyerek Açın (Kısayol: J)">
+            <button type="button" id="btn-smart-voice-intent" class="secondary-btn ctrl-span-full-mobile" aria-label="23 Bölüm Arasından İstediğinizi Sesle Söyleyerek Açın (Kısayol: J)">
                 <span class="btn-icon" aria-hidden="true">🎙️</span><span class="btn-text">Sesle Bölüm Seç</span>
             </button>
             <input type="file" id="photo-file-input" accept="image/*,video/*,application/pdf,.pdf" multiple hidden aria-hidden="true">
@@ -183,7 +183,7 @@
                     </div>
                 </div>
 
-                <!-- 4. SEKME: GÜNLÜK YAŞAM (5 BÖLÜM) -->
+                <!-- 4. SEKME: GÜNLÜK YAŞAM (6 BÖLÜM) -->
                 <div class="category-folder tab-page" data-category-folder="gunluk_yasam" hidden>
                     <div id="cat-panel-gunluk_yasam" class="mode-grid category-panel" data-category-panel="gunluk_yasam" role="group" aria-label="Günlük Yaşam Sekmesi Bölümleri" hidden>
                         <button type="button" class="mode-card" data-mode="portrait" data-category="gunluk_yasam" id="mode-btn-4" hidden aria-label="4. Özçekim (Selfie), Kişisel Bakım ve Görüntülü Görüşme Kadraj Asistanı">
@@ -210,6 +210,11 @@
                             <span class="mode-icon" aria-hidden="true">📺</span>
                             <span class="mode-title">18. Televizyon Altyazı Okuyucu ve Canlı Maç Skoru Spikeri</span>
                             <span class="mode-desc" aria-hidden="true">Televizyon ekranındaki dizi ve film altyazılarını, haber bilgi bantlarını ve karşılaşma skorlarını gerçek zamanlı olarak Türkçe seslendirir.</span>
+                        </button>
+                        <button type="button" class="mode-card" data-mode="ara_ve_bul" data-category="gunluk_yasam" id="mode-btn-23" hidden aria-label="23. Ara ve Bul — Akıllı Alışveriş, Mağaza Fiyat Karşılaştırma ve Satıcı Güvenlik Asistanı">
+                            <span class="mode-icon" aria-hidden="true">🔍</span>
+                            <span class="mode-title">23. Ara ve Bul — Akıllı Alışveriş ve Mağaza Karşılaştırma</span>
+                            <span class="mode-desc" aria-hidden="true">Trendyol, Hepsiburada, Amazon Türkiye, Vatan, MediaMarkt, Teknosa, N11 ve Pazarama üzerinde en ucuz ve en yüksek puanlı mağazayı bulur; riskli satıcıları ve alakasız kablo/kılıf aksesuarlarını eler, canlı alışveriş sepetini toplar.</span>
                         </button>
                     </div>
                 </div>
@@ -745,6 +750,60 @@
             </div>
         </section>
 
+        <!-- 23. BÖLÜM: ARA VE BUL — AKILLI ALIŞVERİŞ, MAĞAZA KARŞILAŞTIRMA VE SATICI GÜVENLİK KUMANDASI -->
+        <section id="ara-ve-bul-panel" hidden aria-labelledby="ara-ve-bul-heading" class="exam-remote-section" style="border-color: #22c55e;">
+            <div class="exam-remote-header">
+                <h2 id="ara-ve-bul-heading" style="color: #4ade80;">🔍 23. Ara ve Bul — Akıllı Alışveriş ve Mağaza Müfettişi</h2>
+                <span id="vl-arabul-cart-info" class="status-badge ready">Sepet Boş (0 TL)</span>
+            </div>
+            <div class="exam-nav-row form-inline-row" role="search" aria-label="Ara ve Bul Ürün Arama Çubuğu">
+                <input type="search" id="vl-arabul-input" placeholder="Örn: bilgisayar, böğürtlen kolonya, dijital piyano..." aria-label="Karşılaştırmak istediğiniz ürünün adını yazın">
+                <button type="button" id="btn-vl-arabul-search" class="primary-btn dark-grad-btn" style="background: linear-gradient(135deg, #2563eb, #1d4ed8);" aria-label="Tüm Mağazalarda Ara ve Karşılaştır"><span class="btn-icon" aria-hidden="true">🔍</span><span class="btn-text">Ara ve Karşılaştır</span></button>
+                <button type="button" id="btn-vl-arabul-voice" class="primary-btn dark-grad-btn" style="background: linear-gradient(135deg, #d97706, #b45309);" aria-label="Aradığınız Ürünü Mikrofonla Sesli Söyleyin"><span class="btn-icon" aria-hidden="true">🎤</span><span class="btn-text">Sesle Ürün Ara</span></button>
+            </div>
+            <div class="exam-nav-row" role="group" aria-label="Ara ve Bul Sıralama ve Güvenlik Süzgeçleri" style="margin-top: 0.55rem;">
+                <select id="vl-arabul-sort" aria-label="Ürün Sıralama Ölçütü">
+                    <option value="smart_trust" selected>Fiyat ve Güven Dengesi (Önerilen)</option>
+                    <option value="price_asc">En Ucuzdan En Pahalıya</option>
+                    <option value="price_desc">En Pahalıdan En Ucuza</option>
+                    <option value="rating_desc">Mağaza Puanı En Yüksekten</option>
+                </select>
+                <select id="vl-arabul-rating" aria-label="En Düşük Mağaza Puanı Güven Barajı">
+                    <option value="4.5" selected>En Az 4,5 Puan (Riskli Satıcıları Gizle)</option>
+                    <option value="4.8">En Az 4,8 Puan (Çok Güvenilir)</option>
+                    <option value="4.0">En Az 4,0 Puan</option>
+                    <option value="0">Tüm Mağazaları Göster (Risklileri Uyar)</option>
+                </select>
+                <select id="vl-arabul-acc" aria-label="Kablo ve Kılıf Gibi Ucuz Aksesuarları Ayıklama Ayarı">
+                    <option value="exclude" selected>Aksesuar Ayıklayıcı: Açık</option>
+                    <option value="include">Aksesuar Ayıklayıcı: Kapalı</option>
+                </select>
+            </div>
+            <div class="exam-nav-row" role="group" aria-label="Ara ve Bul Hızlı Örnekler ve Kamera/Sepet Araçları" style="margin-top: 0.55rem;">
+                <button type="button" id="btn-vl-arabul-from-camera" class="secondary-btn" aria-label="Kameradaki Ürünü veya Raf Etiketini Okutup Ara ve Bul İçinde Karşılaştır"><span class="btn-icon" aria-hidden="true">📸</span><span class="btn-text">Kameradan Ürün Okut &amp; Ara</span></button>
+                <button type="button" id="btn-vl-arabul-speak-best" class="primary-btn dark-grad-btn" style="background: linear-gradient(135deg, #16a34a, #059669);" aria-label="Bulunan En Uygun ve En Güvenli Teklifi Sesli Oku"><span class="btn-icon" aria-hidden="true">🗣️</span><span class="btn-text">En İyi Teklifi Oku</span></button>
+                <button type="button" id="btn-vl-arabul-speak-cart" class="secondary-btn" aria-label="Canlı Alışveriş Sepetindeki Ürünleri ve Toplam TL Tutarını Sesli Oku"><span class="btn-icon" aria-hidden="true">🛒</span><span class="btn-text">Sepet Toplamını Dinle</span></button>
+                <button type="button" id="btn-vl-arabul-clear-cart" class="secondary-btn" aria-label="Alışveriş Sepetini Sıfırla"><span class="btn-icon" aria-hidden="true">🗑️</span><span class="btn-text">Sepeti Temizle</span></button>
+                <a href="../ara_ve_bul/index.html" target="_blank" rel="noopener noreferrer" class="secondary-btn" style="text-decoration:none;" aria-label="Tam Ekran Bağımsız Ara ve Bul Uygulamasını Yeni Sekmede Aç"><span class="btn-icon" aria-hidden="true">🌐</span><span class="btn-text">Tam Ekran Ara ve Bul</span></a>
+            </div>
+            <div class="exam-nav-row" role="group" aria-label="Tek Dokunuşla Örnek Ürün Aramaları" style="margin-top: 0.5rem;">
+                <button type="button" class="secondary-btn" data-vl-arabul-quick="bilgisayar">💻 Bilgisayar</button>
+                <button type="button" class="secondary-btn" data-vl-arabul-quick="böğürtlen kolonya">🟣 Böğürtlen Kolonya</button>
+                <button type="button" class="secondary-btn" data-vl-arabul-quick="dijital piyano">🎹 Dijital Piyano</button>
+                <button type="button" class="secondary-btn" data-vl-arabul-quick="zeytinyağı">🫒 Zeytinyağı</button>
+            </div>
+            <div id="vl-arabul-status" class="direction-banner" role="status" aria-live="polite" style="margin-top: 0.7rem;">
+                Aradığınız ürünü yukarıya yazın, sesle söyleyin veya örnek düğmelerden birine dokunun.
+            </div>
+            <ul id="vl-arabul-results" aria-label="Ara ve Bul Ürün Karşılaştırma Teklifleri" style="padding:0; margin:0.8rem 0;"></ul>
+            <div class="sub-group-folder">
+                <button type="button" class="secondary-btn sub-group-toggle" data-sub-title="12 Resmi Mağaza Canlı Fiyat Sıralı Bağlantıları" aria-expanded="false" aria-controls="sub-vl-arabul-gateways" aria-label="12 Resmi Mağazada Doğrudan En Ucuz Fiyat Sıralı Arama Bağlantıları — Açmak veya Kapatmak İçin Dokunun"><span class="cat-icon" aria-hidden="true">🏪</span><span class="cat-label">12 Resmi Mağazada Doğrudan En Ucuz Fiyat Sıralı Aç</span><span class="cat-count" aria-hidden="true">12 Mağaza</span><span class="cat-arrow" aria-hidden="true">▾</span></button>
+                <div id="sub-vl-arabul-gateways" class="sub-group-panel" role="group" aria-label="12 Resmi Mağaza Bağlantıları" hidden>
+                    <div id="vl-arabul-stores" class="exam-nav-row" style="margin-top:0.5rem;"></div>
+                </div>
+            </div>
+        </section>
+
         <!-- Doğrudan Kamera Kullanan Bölümler İçin Kategori İçi Hızlı İşlem Kumandası -->
         <section id="camera-mode-action-panel" hidden aria-labelledby="camera-mode-action-heading" class="exam-remote-section" style="border-color: #38bdf8;">
             <div class="exam-remote-header">
@@ -852,7 +911,7 @@
                     <span class="dock-icon" aria-hidden="true">🍳</span>
                     <span class="dock-label">Mutfak &amp; Sağlık</span>
                 </button>
-                <button type="button" class="category-tab dock-tab-btn" data-category="gunluk_yasam" aria-label="4. Sekme: Günlük Yaşam (5 Bölüm) — Geçmek İçin Dokunun">
+                <button type="button" class="category-tab dock-tab-btn" data-category="gunluk_yasam" aria-label="4. Sekme: Günlük Yaşam (6 Bölüm) — Geçmek İçin Dokunun">
                     <span class="dock-icon" aria-hidden="true">🌿</span>
                     <span class="dock-label">Günlük</span>
                 </button>
@@ -868,6 +927,8 @@
         <p>© 2026 Mikyas Studio — Görme Engelliler İçin Sesli Kamera, Okuma ve Günlük Yaşam Asistanı.</p>
     </footer>
 
-    <script src="app.js?v=55.1"></script>
+    <script src="ara-ve-bul-core.js?v=56.0"></script>
+    <script src="ara-ve-bul-voicelens.js?v=56.0"></script>
+    <script src="app.js?v=56.0"></script>
 </body>
 </html>

@@ -1,8 +1,10 @@
-const CACHE_NAME = 'voicelens-ocr-ai-cache-v55-1';
+const CACHE_NAME = 'voicelens-ocr-ai-cache-v56-0';
 const CORE_ASSETS = [
     './',
     './index.html',
     './style.css',
+    './ara-ve-bul-core.js',
+    './ara-ve-bul-voicelens.js',
     './app.js',
     './manifest.json',
     'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js',
