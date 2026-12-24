@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /ara_ve_bul/
+Disallow: /kamera_asistan/
+Disallow: /video_asistan/
 
 Sitemap: https://mikyasstudio.com.tr/sitemap.xml
